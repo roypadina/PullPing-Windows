@@ -1,24 +1,17 @@
 using System.Diagnostics;
-using System.Runtime.CompilerServices;
-using System.Text.Json.Nodes;
 
 namespace PullPing.Tests;
 
 /// <summary>
-/// The Claude Code plugin for Windows (`windows/plugin`) against the Mac's (`plugin/pullping`): the same hooks, monitor and skill. It reads the sources, so it
-/// is skipped where only the built tests are.
+/// Compares the Windows Claude Code plugin with the Mac plugin's hooks, monitor and skill.
 /// </summary>
 public sealed class PluginTests
 {
-    private static string Root([CallerFilePath] string file = "")
-    {
-        var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, "..", "..", ".."));
-        Assert.SkipUnless(Directory.Exists(Path.Combine(root, "windows", "plugin")), "the sources are not here");
-        return root;
-    }
+    private const string MacRepo = "https://github.com/roypadina/PullPing";
+    private const string WindowsRepo = "https://github.com/roypadina/PullPing-Windows";
 
-    private static string Mac(params string[] name) => File.ReadAllText(Path.Combine([Root(), "plugin", "pullping", .. name])).ReplaceLineEndings("\n");
-    private static string Pc(params string[] name) => File.ReadAllText(Path.Combine([Root(), "windows", "plugin", .. name])).ReplaceLineEndings("\n");
+    private static string Mac(params string[] name) => File.ReadAllText(RepoPaths.Mac(["plugin", "pullping", .. name])).ReplaceLineEndings("\n");
+    private static string Pc(params string[] name) => File.ReadAllText(RepoPaths.Windows(["plugin", .. name])).ReplaceLineEndings("\n");
 
     /// <summary>The hooks start the program itself, without a shell: that is the only difference.</summary>
     [Fact]
@@ -46,13 +39,17 @@ public sealed class PluginTests
     public void MonitorAndNameAreTheMacs()
     {
         Assert.Equal(Mac("monitors", "monitors.json"), Pc("monitors", "monitors.json"));
-        Assert.Equal(Mac(".claude-plugin", "plugin.json"), Pc(".claude-plugin", "plugin.json"));
+        var manifest = Mac(".claude-plugin", "plugin.json")
+            .Replace($"\"homepage\": \"{MacRepo}\"", $"\"homepage\": \"{WindowsRepo}\"", StringComparison.Ordinal);
+        Assert.Equal(manifest, Pc(".claude-plugin", "plugin.json"));
     }
 
     [Fact]
     public void TheSkillIsTheMacsButForWindowsWords()
     {
-        var (mac, pc) = (Text.Lines(Mac("skills", "pullping", "SKILL.md")), Text.Lines(Pc("skills", "pullping", "SKILL.md")));
+        var skill = Mac("skills", "pullping", "SKILL.md")
+            .Replace($"[PullPing]({MacRepo})", $"[PullPing]({WindowsRepo})", StringComparison.Ordinal);
+        var (mac, pc) = (Text.Lines(skill), Text.Lines(Pc("skills", "pullping", "SKILL.md")));
         Assert.StartsWith("- Told that the PullPing monitor stopped:", Assert.Single(mac.Except(pc)), StringComparison.Ordinal);
         Assert.Collection(pc.Except(mac), x => Assert.Contains("$env:CLAUDE_CODE_SESSION_ID", x, StringComparison.Ordinal),
             x => Assert.StartsWith("- Told that the PullPing monitor stopped: run `pullping live status` first.", x, StringComparison.Ordinal));
@@ -61,15 +58,18 @@ public sealed class PluginTests
 
     /// <summary>The Mac's shell script has no place here: the packaging step puts the program into `bin`.</summary>
     [Fact]
-    public void ItHoldsNoProgramOfItsOwn() => Assert.False(Directory.Exists(Path.Combine(Root(), "windows", "plugin", "bin")));
+    public void ItHoldsNoProgramOfItsOwn()
+    {
+        Assert.True(Directory.Exists(RepoPaths.Windows("plugin")));
+        Assert.False(Directory.Exists(RepoPaths.Windows("plugin", "bin")));
+    }
 
     [Fact]
     public void ThePackageHasAMarketplaceThatFindsThePlugin()
     {
-        var root = Root();
         Assert.SkipWhen(OperatingSystem.IsWindows(), "the package is made on the Mac");
         using var folder = new TestFolder();
-        using var make = Process.Start("/bin/sh", [Path.Combine(root, "windows", "Scripts", "make-plugin.sh"), folder["market"]]);
+        using var make = Process.Start("/bin/sh", [RepoPaths.Windows("Scripts", "make-plugin.sh"), folder["market"]]);
         make.WaitForExit();
         Assert.Equal(0, make.ExitCode);
         var market = Json.Object(Json.Parse(folder.Text("market", ".claude-plugin", "marketplace.json")));

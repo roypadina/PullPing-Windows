@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Sockets;
-using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json.Nodes;
 using static PullPing.TestSupport;
@@ -206,12 +205,7 @@ public sealed class ReviewSecretsTests : IDisposable
 
     // 7 and 10: the install scripts.
 
-    private static string Script(string name, [CallerFilePath] string file = "")
-    {
-        var path = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, "..", "..", "install", name));
-        Assert.SkipUnless(File.Exists(path), "the sources are not here");
-        return File.ReadAllText(path);
-    }
+    private static string Script(string name) => File.ReadAllText(RepoPaths.Windows("install", name));
 
     /// <summary>Answers what the lines write. Skipped where there is no PowerShell 7.</summary>
     private string PowerShell(string lines)

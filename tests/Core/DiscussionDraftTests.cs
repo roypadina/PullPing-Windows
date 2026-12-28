@@ -193,8 +193,7 @@ public sealed class DiscussionDraftTests : IDisposable
     [Fact]
     public void TestOnlyTheDraftWindowPosts()
     {
-        var windows = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
-        var sources = Path.Combine(windows, "src");
+        var sources = RepoPaths.Windows("src");
         string[] names = ["PostDiscussionComment(", "PostIssueComment(", "GraphQL.AddDiscussionComment,"];
         var callers = names.ToDictionary(name => name, _ => new List<string>(), StringComparer.Ordinal);
         foreach (var file in Directory.EnumerateFiles(sources, "*.cs", SearchOption.AllDirectories))

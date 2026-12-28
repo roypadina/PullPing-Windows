@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace PullPing.Tests;
@@ -69,16 +68,15 @@ public sealed class ProgramTests
         Assert.Empty(error);
     }
 
-    private static string Executable([CallerFilePath] string source = "")
+    private static string Executable()
     {
 #if DEBUG
         const string configuration = "Debug";
 #else
         const string configuration = "Release";
 #endif
-        var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, "..", ".."));
-        var program = Path.Combine(root, "src", "Cli", "bin", configuration, "net10.0", OperatingSystem.IsWindows() ? "pullping.exe" : "pullping");
-        Assert.True(File.Exists(program), $"Build windows/src/Cli first ({configuration}).");
+        var program = RepoPaths.Windows("src", "Cli", "bin", configuration, "net10.0", OperatingSystem.IsWindows() ? "pullping.exe" : "pullping");
+        Assert.True(File.Exists(program), $"Build src/Cli first ({configuration}).");
         return program;
     }
 

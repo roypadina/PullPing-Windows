@@ -5,7 +5,7 @@ description: "Work with PullPing, which brings pull request events to this sessi
 
 # PullPing
 
-[PullPing](https://github.com/roypadina/PullPing) tracks GitHub pull requests, issues and discussions, and sends their events to agent sessions. `pullping` is its command.
+[PullPing](https://github.com/roypadina/PullPing-Windows) tracks GitHub pull requests, issues and discussions, and sends their events to agent sessions. `pullping` is its command.
 
 The commands below are written for Git Bash. In PowerShell it is `$env:CLAUDE_CODE_SESSION_ID`, a command that goes on in the next line ends with a backtick, and Windows PowerShell 5 loses the quotes inside a JSON value: use Git Bash for those.
 

@@ -680,7 +680,7 @@ public sealed class StoreBackgroundTests
     [Fact]
     public void OnlyTheDraftWindowPosts()
     {
-        var sources = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src"));
+        var sources = RepoPaths.Windows("src");
         ValueList<string> Callers(string name) => Directory.EnumerateFiles(sources, "*.cs", SearchOption.AllDirectories)
             .Where(x => !Path.GetRelativePath(sources, x).Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj") && File.ReadLines(x).Any(line => line.Contains(name, StringComparison.Ordinal)))
             .Select(x => Path.GetFileName(x)!).ToValueList();

@@ -9,7 +9,7 @@
     <PackageReference Include="xunit.v3" Version="4.0.4" />
     <Using Include="Xunit" />
     <ProjectReference Include="../Support/Support.csproj" />
-    <Content Include="../../../vectors/**/*.json" LinkBase="vectors" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="../../../Tests/PullPingCoreTests/Fixtures/*.json" LinkBase="Fixtures" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../external/PullPing/vectors/**/*.json" LinkBase="vectors" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../external/PullPing/Tests/PullPingCoreTests/Fixtures/*.json" LinkBase="Fixtures" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

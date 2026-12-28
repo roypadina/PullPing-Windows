@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the Windows package on macOS or Linux: build.sh [version]
-# Result: windows/out/PullPing/ (the folder install.ps1 is run from) and windows/out/pullping-windows-x64.tgz.
+# Result: out/PullPing/ (the folder install.ps1 is run from) and out/pullping-windows-x64.tgz.
 set -euo pipefail
 
 [[ $# -le 1 && "${1:-}" != -* ]] || { echo "usage: $0 [version]" >&2; exit 2; }

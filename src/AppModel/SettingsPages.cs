@@ -379,7 +379,8 @@ internal static class AboutText
     internal const string HelpTitle = "Have an idea, or want to help build it?", HelpText = "Feature requests and pull requests are welcome.";
     /// <summary>"0.18.0".</summary>
     internal static string Version => typeof(AboutText).Assembly.GetName().Version?.ToString(3) ?? "";
-    internal static readonly Url GitHub = new("https://github.com/roypadina/PullPing"), Issues = new("https://github.com/roypadina/PullPing/issues"), Help = new("https://github.com/roypadina/PullPing#readme"),
-        ReportBug = new("https://github.com/roypadina/PullPing/issues/new?template=bug_report.yml"), RequestFeature = new("https://github.com/roypadina/PullPing/issues/new?template=feature_request.yml"),
-        Contribute = new("https://github.com/roypadina/PullPing/blob/main/CONTRIBUTING.md"), License = new("https://github.com/roypadina/PullPing/blob/main/LICENSE");
+    private const string WindowsRepo = "https://github.com/roypadina/PullPing-Windows";
+    internal static readonly Url GitHub = new(WindowsRepo), Issues = new(WindowsRepo + "/issues"), Help = new(WindowsRepo + "#readme"),
+        ReportBug = new(WindowsRepo + "/issues/new?template=bug_report.yml"), RequestFeature = new(WindowsRepo + "/issues/new?template=feature_request.yml"),
+        Contribute = new(WindowsRepo + "/blob/main/CONTRIBUTING.md"), License = new(WindowsRepo + "/blob/main/LICENSE");
 }

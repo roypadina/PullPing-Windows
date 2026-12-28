@@ -1,0 +1,7 @@
+# Files shared with the Mac repo. The Twin workflow is red when they changed there after the pinned commit.
+vectors
+Tests/PullPingCoreTests/Fixtures
+plugin/.claude-plugin/marketplace.json
+plugin/pullping/hooks/hooks.json
+plugin/pullping/monitors/monitors.json
+plugin/pullping/skills/pullping/SKILL.md

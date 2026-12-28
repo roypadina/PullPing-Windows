@@ -1,0 +1,129 @@
+# PullPing for Windows
+
+PullPing is a Windows tray app that follows GitHub pull requests, issues and discussions and shows what needs your attention.
+
+No download yet. The first release is being prepared. Until then, build it yourself.
+The program is unsigned and has been tested on Windows 11 x64.
+
+[![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![CI](https://github.com/roypadina/PullPing-Windows/actions/workflows/ci.yml/badge.svg)](https://github.com/roypadina/PullPing-Windows/actions/workflows/ci.yml)
+
+## What it does
+
+- Use the tray panel to see review requests, changes requested on your pull requests,
+  failing checks and other activity across your accounts.
+- Watch repositories for new items or follow later activity too. Turn on discussion
+  tracking in **Settings → Repositories**.
+- Get desktop pop-ups and, if you set it up, phone notifications through [ntfy](https://ntfy.sh).
+  Mute noisy items or repositories, snooze alerts and set reminders.
+- Open the full window for details and activity. PullPing polls GitHub and can also
+  refresh on demand.
+
+## GitHub sign-in
+
+In **Settings → Accounts**, add a GitHub.com account. PullPing reads GitHub by default.
+For browser sign-in, choose **Sign in with GitHub → Read-Only** and approve the code on
+GitHub. Install the PullPing GitHub App on your account or organization and choose
+which private repositories it can read. It can read pull requests and their diffs,
+issues, discussions and checks. It cannot read the rest of your code or write to GitHub.
+
+You can also use a personal access token. For a fine-grained token, grant read access
+to pull requests, issues, commit statuses, checks and Actions, plus discussions if
+you track them. CI status can be incomplete with a fine-grained token. For a classic
+token, the app lists `public_repo` for public repositories, `repo` for private
+repositories and `read:org` for team review requests.
+
+To post drafts from PullPing, use **Read and Write** sign-in or a token with write
+access for the review or comment. Read and Write sign-in requests `repo` and
+`read:org`. Organizations can require an owner's approval for either sign-in.
+
+## Automations and agents
+
+- In **Settings → Automations**, leave **Run Automations** on and set up rules for
+  the events you want. **Ask** offers a Run button. **Run automatically** can start
+  Claude Code or Codex when a matching event arrives. A hook can wait for an event
+  on one item and runs once by default.
+- Turn on **Handle with Agent** to start or resume a session from an item. Linked
+  sessions give PullPing a place to deliver new activity. Turn on **Look for earlier
+  sessions** if you want it to search local transcripts when there is no link.
+- Automatic rules have limits on runs per item, time between runs and failed starts.
+  By default, a rule can run 10 times per pull request with 10 minutes between automatic
+  runs, and PullPing starts up to three automatic runs per check.
+- **Background runs** are off by default. Enable them separately to let Claude Code
+  read local clone files and the GitHub material for the run with read-only tools.
+  Background runs require Claude Code. The default limits are 20 runs a day and two
+  at once. A review or an issue or discussion reply is posted only when you click **Post**.
+
+## Command and Claude Code plugin
+
+The installer adds `pullping` to your user PATH. Open a new terminal and run
+`pullping --help` for commands to manage rules, hooks, linked sessions and settings.
+`pullping setup guide` walks through automation setup.
+
+To connect running Claude Code sessions, install the bundled plugin from
+**Settings → Automations** or run `pullping setup install --claude`. Restart open
+sessions so they load the plugin. Its hooks and monitor deliver activity to linked
+sessions. Use `pullping live status` to check the connection.
+
+## Build and install
+
+On macOS or Linux with the .NET 10 SDK, Bash and `tar`, run:
+
+```sh
+git clone --recurse-submodules https://github.com/roypadina/PullPing-Windows.git
+cd PullPing-Windows
+bash Scripts/build.sh
+```
+
+Copy the self-contained x64 archive `out/pullping-windows-x64.tgz` to Windows.
+From PowerShell in the folder with the archive, run:
+
+```powershell
+tar -xzf pullping-windows-x64.tgz
+powershell -ExecutionPolicy Bypass -File .\PullPing\install.ps1
+```
+
+The script installs for your Windows account and adds a Start menu entry. See the
+[install guide](install/README.md) for updates and removal and
+[Contributing](CONTRIBUTING.md) for the Windows build and tests.
+
+## Differences from the Mac app
+
+Windows has no in-app Guide, What's New, support card, feedback form, usage-data
+reporting or in-app updates yet. **Report a Bug…** and **Request a Feature…** open
+GitHub forms in your browser.
+
+The Mac launchers are unavailable. On Windows, choose the default terminal,
+Windows Terminal or a custom command. **Open Without Showing** opens the default
+terminal minimized. Windows Terminal always shows its window, and a custom command
+controls how its own window opens.
+
+## Privacy
+
+- **Servers.** The app uses `api.github.com` for GitHub data, `github.com` for
+  sign-in and `avatars.githubusercontent.com` for account pictures. If you enable
+  phone notifications, your ntfy server receives alert text and a short PC name.
+  When you start an agent, its provider can receive the prompt and what it reads.
+- **On this PC.** Settings, account details, tracked items, activity and logs live
+  in `%LOCALAPPDATA%\PullPing`, along with rules, linked sessions, waiting events,
+  run files and drafts.
+- **Secrets.** GitHub access and refresh tokens, the optional ntfy token and the
+  fallback topic URL are stored in `secrets` under that folder. Windows Data
+  Protection API (DPAPI) encrypts them for your Windows account. Programs running
+  as your Windows user can decrypt them.
+- **Usage data and updates.** PullPing sends no usage data and makes no update checks.
+
+## Source and history
+
+The [Mac repo](https://github.com/roypadina/PullPing) is pinned as the
+`external/PullPing` submodule. It supplies shared test files, the icon and the
+plugin marketplace file. This history came from the Mac repo's `windows/` folder.
+The last Mac commit that still held that folder is [`c5e34ba`](https://github.com/roypadina/PullPing/tree/c5e34bafc42b6357f1812c520e98f13b81966536/windows).
+
+## Support
+
+[Support the project on Ko-fi](https://ko-fi.com/roypadina).
+
+## License
+
+[MIT](LICENSE).

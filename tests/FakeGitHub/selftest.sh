@@ -15,9 +15,9 @@ from threading import Thread
 from time import monotonic
 
 here = Path(sys.argv[1])
-root = here.parents[2]
-swift = root / "Sources" / "PullPingCore"
-fixtures = root / "Tests" / "PullPingCoreTests" / "Fixtures"
+mac = here.parents[1] / "external" / "PullPing"
+swift = mac / "Sources" / "PullPingCore"
+fixtures = mac / "Tests" / "PullPingCoreTests" / "Fixtures"
 exe = Path(sys.argv[2]).resolve() if sys.argv[2] else here / "bin" / "Debug" / "net10.0" / "fake-github"
 if os.name == "nt" and not exe.exists():
     exe = exe.with_suffix(".exe")

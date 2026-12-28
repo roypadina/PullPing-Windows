@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using static PullPing.TestSupport;
@@ -568,15 +567,10 @@ public sealed class SettingsCatalogTests : SettingsCase
             .Select(match => match.Groups[1].Value).Where(key => key != "supportPulse");
     }
 
-    private static string Root([CallerFilePath] string source = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, "..", "..", ".."));
-
     [Fact]
     public void TestEveryStoredPropertyAndDefaultsKeyIsASettingOrSaysWhyNot()
     {
-        var root = Root();
-        var windows = Path.Combine(root, "windows", "src", "Core");
-        Assert.SkipUnless(Directory.Exists(windows), "The coverage check reads source declarations.");
+        var windows = RepoPaths.Windows("src", "Core");
         var types = new[]
         {
             ("Settings.cs", "AppSettings"), ("Automation.cs", "AutomationFile"), ("Automation.cs", "Automation"),
@@ -586,8 +580,8 @@ public sealed class SettingsCatalogTests : SettingsCase
             .ToHashSet(StringComparer.Ordinal);
         Assert.True(names.Count > 90);
 
-        var swift = Path.Combine(root, "Sources");
-        foreach (var file in Directory.EnumerateFiles(Path.Combine(swift, "PullPing"), "*.swift"))
+        var swift = RepoPaths.Mac("Sources", "PullPing");
+        foreach (var file in Directory.EnumerateFiles(swift, "*.swift"))
             names.UnionWith(DefaultsKeys(File.ReadAllText(file)).Select(key => $"defaults.{key}"));
         var core = File.ReadAllText(Path.Combine(windows, "Settings.cs"));
         var start = core.IndexOf("internal static class DefaultsKey", StringComparison.Ordinal);

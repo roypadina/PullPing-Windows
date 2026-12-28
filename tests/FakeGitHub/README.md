@@ -1,6 +1,6 @@
 # Fake GitHub
 
-From `windows/`, build and start the standalone server.
+From the Windows repo root, build and start the standalone server.
 
 ```sh
 dotnet build tests/FakeGitHub -v q -m:1 --disable-build-servers

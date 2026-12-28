@@ -1,6 +1,6 @@
 # The Windows app: rules
 
-PullPing for Windows is a second engine in C# (`windows/src/Core`), the app's own logic without a window (`windows/src/AppModel`), a command line (`windows/src/Cli`) and a WPF app (`windows/src/App`). The Swift code of the Mac app is the reference: same decisions, same stored forms, same command line, same words. A change to what the app decides is done when both sides have it and both pass the vectors.
+PullPing for Windows is a second engine in C# (`src/Core`), the app's own logic without a window (`src/AppModel`), a command line (`src/Cli`) and a WPF app (`src/App`). The Mac app's Swift code in `external/PullPing` is the reference for decisions, stored forms, the command line and wording. A change to what the app decides is done when both sides have it and both pass the vectors.
 
 ## Shape
 - One C# file per Swift file, same name, same order inside, same names in C# case (`needReason` -> `NeedReason`). A later Swift diff then shows where the C# change goes. A Swift enum used as a namespace becomes a static class. Everything is `internal`.
@@ -47,8 +47,8 @@ PullPing for Windows is a second engine in C# (`windows/src/Core`), the app's ow
 - Every request to GitHub goes through `IHttp` with addresses from `GitHubServer`. Another address than GitHub's is taken only when it is this computer (loopback) and `PULLPING_HOME` names a test folder.
 
 ## Tests
-- xunit v3. `windows/tests/Core` and `windows/tests/AppModel`: one file per Swift test file, same test names in C# case, every assertion kept. What cannot apply is listed at the top of the file with the reason. A test is never weakened to pass: say so instead.
+- xunit v3. `tests/Core` and `tests/AppModel`: one file per Swift test file, same test names in C# case, every assertion kept. What cannot apply is listed at the top of the file with the reason. A test is never weakened to pass: say so instead.
 - Fixtures: `Fixture.Read("refresh")`. Vectors: `Vector.Cases("events")`.
-- One class: `windows/tests/Core/bin/Debug/net10.0/PullPing.Core.Tests --filter-class '*FilesTests'`.
+- One class: `tests/Core/bin/Debug/net10.0/PullPing.Core.Tests --filter-class '*FilesTests'`.
 - Folders come from `TestFolder`, with a space and a Hebrew letter in the name. Never the real home, `~/.claude`, `~/.codex`, GitHub, a real `gh` or a real agent.
 - No names, hosts or folders of real people or test machines in this repository. Made-up logins and `octo-org/widgets`.

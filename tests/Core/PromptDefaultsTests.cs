@@ -9,9 +9,8 @@ public sealed class PromptDefaultsTests
     [Fact]
     public void TestNoDefaultNamesAPersonalTool()
     {
-        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".."));
-        var skill = File.ReadAllText(Path.Combine(root, "plugin", "pullping", "skills", "pullping", "SKILL.md"));
-        var windowsSkill = File.ReadAllText(Path.Combine(root, "windows", "plugin", "skills", "pullping", "SKILL.md"));
+        var skill = File.ReadAllText(RepoPaths.Mac("plugin", "pullping", "skills", "pullping", "SKILL.md"));
+        var windowsSkill = File.ReadAllText(RepoPaths.Windows("plugin", "skills", "pullping", "SKILL.md"));
         string[] texts = [Automation.DefaultPrompt, Automation.DefaultHandlerPrompt, skill, windowsSkill,
             .. RawValue.All<Scenario>().Select(x => x.BuiltIn), .. AutomationFile.PromptNotes.Select(x => x.BuiltIn)];
         foreach (var text in texts)

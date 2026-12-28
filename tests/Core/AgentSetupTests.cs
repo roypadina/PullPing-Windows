@@ -1,6 +1,5 @@
 // TestGuideMatchesDocs requires a Windows guide document. The checked-in guide describes macOS.
 // TestBundledPluginIsFoundThroughTheSymlink uses the executable directly on Windows because creating a file symlink can require elevated privileges.
-using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using static PullPing.TestSupport;
@@ -9,9 +8,6 @@ namespace PullPing.Tests;
 
 public sealed class AgentSetupTests
 {
-    private static string Root([CallerFilePath] string source = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, "..", "..", ".."));
-
     private static string Guide(TestFolder dir) =>
         AutomationCLI.Run(["setup", "guide"], new AutomationStore(null), dir.Env(), T0).Output;
 
@@ -19,7 +15,7 @@ public sealed class AgentSetupTests
     public void TestGuideMatchesDocs()
     {
         using var dir = new TestFolder();
-        var path = Path.Combine(Root(), "windows", "docs", "agent-setup.md");
+        var path = RepoPaths.Windows("docs", "agent-setup.md");
         Assert.SkipUnless(File.Exists(path), "The checked-in setup guide documents the Mac app.");
         Assert.Equal(File.ReadAllText(path).ReplaceLineEndings("\n"), Guide(dir) + "\n");
     }
@@ -81,19 +77,18 @@ public sealed class AgentSetupTests
     [Fact]
     public void TestPluginVersionIsTheAppVersion()
     {
-        var windows = Path.Combine(Root(), "windows");
         Assert.SkipWhen(OperatingSystem.IsWindows(), "the package is made on the Mac");
-        // The one in the package: the source is the Mac's (`PluginTests`).
+        // The packaged manifest gets the Windows build's version.
         using var dir = new TestFolder();
         string Made(params string[] version)
         {
             var folder = Guid.NewGuid().ToString("N");
-            using var make = System.Diagnostics.Process.Start("/bin/sh", [Path.Combine(windows, "Scripts", "make-plugin.sh"), dir[folder], .. version]);
+            using var make = System.Diagnostics.Process.Start("/bin/sh", [RepoPaths.Windows("Scripts", "make-plugin.sh"), dir[folder], .. version]);
             make.WaitForExit();
             Assert.Equal(0, make.ExitCode);
             return Json.Text(Json.Object(Json.Parse(dir.Text(folder, "plugin", ".claude-plugin", "plugin.json")))["version"]);
         }
-        Assert.Equal(Assert.Single(XDocument.Load(Path.Combine(windows, "Directory.Build.props")).Descendants("Version")).Value, Made());
+        Assert.Equal(Assert.Single(XDocument.Load(RepoPaths.Windows("Directory.Build.props")).Descendants("Version")).Value, Made());
         Assert.Equal("9.8.7", Made("9.8.7"));  // build.sh <version>
     }
 

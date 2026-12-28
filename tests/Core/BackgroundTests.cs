@@ -701,9 +701,8 @@ public sealed class BackgroundTests : IDisposable
     [Fact]
     public void TestNoCLIPathPosts()
     {
-        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
-        var files = Directory.GetFiles(Path.Combine(root, "src", "Core"), "AutomationCLI*.cs")
-            .Concat(Directory.GetFiles(Path.Combine(root, "src", "Cli"), "*.cs"));
+        var files = Directory.GetFiles(RepoPaths.Windows("src", "Core"), "AutomationCLI*.cs")
+            .Concat(Directory.GetFiles(RepoPaths.Windows("src", "Cli"), "*.cs"));
         foreach (var file in files)
         {
             var text = File.ReadAllText(file);

@@ -7,7 +7,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <InvariantGlobalization>false</InvariantGlobalization>
-    <!-- One version line for both apps: Info.plist CFBundleShortVersionString. -->
+    <!-- The first two numbers: what the Mac app of that version can do. The last one is free here. -->
     <Version>0.18.0</Version>
     <Company>Roy Padina</Company>
     <Product>PullPing</Product>

@@ -1,36 +1,32 @@
-name: Windows
+name: CI
 
 on:
   push:
     branches: [main]
-    paths: ["windows/**", "vectors/**", "external/**", ".github/workflows/windows.yml"]
   pull_request:
     branches: [main]
-    paths: ["windows/**", "vectors/**", "external/**", ".github/workflows/windows.yml"]
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Build and test (Windows)
+    name: Build and test
     runs-on: windows-latest
     timeout-minutes: 30
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
       TESTINGPLATFORM_TELEMETRY_OPTOUT: "1"
       PULLPING_HOME: ${{ github.workspace }}\test-home
-    defaults:
-      run:
-        working-directory: windows
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
+          # The look, and the Mac repo with the shared test files.
           submodules: true
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
-          global-json-file: windows/global.json
+          global-json-file: global.json
 
       - name: Build
         run: dotnet build PullPing.slnx -v q

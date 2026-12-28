@@ -36,6 +36,6 @@ Uninstall undoes these and also removes the `pullping://` link and the sign-in s
 
 ## Build and test
 
-On macOS or Linux with the .NET 10 SDK: `windows/Scripts/build.sh [version]` writes `windows/out/PullPing/` and `windows/out/pullping-windows-x64.tgz`.
+On macOS or Linux with the .NET 10 SDK: `Scripts/build.sh [version]` writes `out/PullPing/` and `out/pullping-windows-x64.tgz`.
 
 `-Test` tries the scripts without touching the real installation: it needs `-InstallDir`, uses the registry key `HKCU\Software\PullPing-install-test` and the variable `PullPingTestPath` in place of `Path`, writes the shortcut next to the folder, and starts nothing.
