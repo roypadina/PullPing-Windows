@@ -54,6 +54,18 @@ internal interface IWindows
     void AskReminder(ValueSet<string> ids);
     void ShowWelcome();
     void ShowAbout();
+    /// <summary>"Check for Updates…", or "Install Update 0.19.0…" when there is one.</summary>
+    MenuEntry UpdateEntry { get; }
+    /// <summary>The guide, and What's New once there is any.</summary>
+    ValueList<MenuEntry> GuideEntries { get; }
+    /// <summary>The answers of the card on screen, for the keyboard; empty without one.</summary>
+    ValueList<MenuEntry> CardEntries { get; }
+    void ReportBug();
+    void RequestFeature();
+    /// <summary>The tip page in the browser.</summary>
+    void Support();
+    /// <summary>One more of these for the anonymous usage report. Names only: the relay refuses a report with a name it does not know.</summary>
+    void Count(string name, int by = 1);
     void Quit();
     /// <summary>A question with a button and Cancel. True = the button.</summary>
     Task<bool> Confirm(string title, string text, string button);
@@ -119,6 +131,13 @@ internal sealed class NoWindows : IWindows
     public void AskReminder(ValueSet<string> ids) { }
     public void ShowWelcome() { }
     public void ShowAbout() { }
+    public MenuEntry UpdateEntry => new("Check for Updates…", new("update", () => { }));
+    public ValueList<MenuEntry> GuideEntries => [new("PullPing Guide", new("guide", () => { }))];
+    public ValueList<MenuEntry> CardEntries => [];
+    public void ReportBug() { }
+    public void RequestFeature() { }
+    public void Support() { }
+    public void Count(string name, int by = 1) { }
     public void Quit() { }
     public Task<bool> Confirm(string title, string text, string button) => Task.FromResult(false);
     public string? ChooseFolder() => null;

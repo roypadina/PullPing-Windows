@@ -7,7 +7,6 @@ namespace PullPing.App;
 internal static class PanelMenu
 {
     internal static ValueList<MenuEntry> Tray(Store store) => Menus.Tray(store)
-        .Where(entry => entry.Run?.Key != "help")
         .Select(entry => entry.Run?.Key == "quit" ? entry with { Key = "Ctrl+Q" } : entry).ToValueList();
 
     internal static IReadOnlyList<PDMenuEntry?> Entries(IEnumerable<MenuEntry> entries) =>

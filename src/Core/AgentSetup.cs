@@ -42,33 +42,14 @@ internal static class AgentSetup
     internal static ValueList<string> ChangePlugin(bool install, string folder, Claude claude)
     {
         var ran = new List<string>();
-        string Call(IReadOnlyList<string> arguments, bool change = true)
+        void Call(IReadOnlyList<string> arguments)
         {
-            var (status, output) = claude(arguments);
-            if (status != 0)
-            {
-                var characters = new StringInfo(output);
-                var suffix = characters.SubstringByTextElements(Math.Max(0, characters.LengthInTextElements - 600));
-                throw new AutomationCLI.Failure($"`{Line(arguments)}` failed ({status}): {suffix}");
-            }
-            if (change) ran.Add(Line(arguments));
-            return output;
+            Ask(claude, arguments);
+            ran.Add(Line(arguments));
         }
 
-        ValueList<JsonObject> List(IReadOnlyList<string> arguments)
-        {
-            var command = arguments.Append("--json").ToValueList();
-            var output = Call(command, change: false);
-            // Claude can print a banner before the JSON list.
-            var start = Regex.Match(output, @"(?:\A|(?<=[\n\r\u0085\u2028\u2029]))\[", RegexOptions.CultureInvariant);
-            var list = Json.TryParse(Encoding.UTF8.GetBytes(start.Success ? output[start.Index..] : output));
-            if (list is not JsonArray array || array.Any(item => item is not JsonObject))
-                throw new AutomationCLI.Failure($"can't read the output of `{Line(command)}`");
-            return array.Cast<JsonObject>().ToValueList();
-        }
-
-        bool Installed() => List(["plugin", "list"]).Any(item => Json.AsText(item["id"]) == PluginID && Json.AsText(item["scope"]) == "user");
-        var market = List(["plugin", "marketplace", "list"]).FirstOrDefault(item => Json.AsText(item["name"]) == "pullping");
+        bool Installed() => IsInstalled(claude);
+        var market = Market(claude);
         if (!install)
         {
             if (Installed()) Call(["plugin", "uninstall", PluginID]);
@@ -84,6 +65,38 @@ internal static class AgentSetup
         return ran.ToValueList();
     }
 
+    /// <summary>After an update of the app: the plugin that came from this copy gets the new version. One the user never installed, or has from another folder, stays as it is.</summary>
+    internal static ValueList<string> RenewOwnPlugin(string folder, Claude claude) => IsOwn(folder, claude) ? ChangePlugin(install: true, folder, claude) : [];
+
+    /// <summary>For the uninstaller: the plugin that came from this copy goes with it.</summary>
+    internal static ValueList<string> RemoveOwnPlugin(string folder, Claude claude) => IsOwn(folder, claude) ? ChangePlugin(install: false, folder, claude) : [];
+
+    private static bool IsOwn(string folder, Claude claude) => Market(claude) is { } market && SameFolder(Json.AsText(market["path"]), folder) && IsInstalled(claude);
+
+    private static JsonObject? Market(Claude claude) => List(claude, ["plugin", "marketplace", "list"]).FirstOrDefault(item => Json.AsText(item["name"]) == "pullping");
+    private static bool IsInstalled(Claude claude) => List(claude, ["plugin", "list"]).Any(item => Json.AsText(item["id"]) == PluginID && Json.AsText(item["scope"]) == "user");
+
+    private static ValueList<JsonObject> List(Claude claude, IReadOnlyList<string> arguments)
+    {
+        var command = arguments.Append("--json").ToValueList();
+        var output = Ask(claude, command);
+        // Claude can print a banner before the JSON list.
+        var start = Regex.Match(output, @"(?:\A|(?<=[\n\r\u0085\u2028\u2029]))\[", RegexOptions.CultureInvariant);
+        var list = Json.TryParse(Encoding.UTF8.GetBytes(start.Success ? output[start.Index..] : output));
+        if (list is not JsonArray array || array.Any(item => item is not JsonObject))
+            throw new AutomationCLI.Failure($"can't read the output of `{Line(command)}`");
+        return array.Cast<JsonObject>().ToValueList();
+    }
+
+    private static string Ask(Claude claude, IReadOnlyList<string> arguments)
+    {
+        var (status, output) = claude(arguments);
+        if (status == 0) return output;
+        var characters = new StringInfo(output);
+        var suffix = characters.SubstringByTextElements(Math.Max(0, characters.LengthInTextElements - 600));
+        throw new AutomationCLI.Failure($"`{Line(arguments)}` failed ({status}): {suffix}");
+    }
+
     private static bool SameFolder(string? actual, string expected)
     {
         if (string.IsNullOrEmpty(actual)) return false;
@@ -95,6 +108,10 @@ internal static class AgentSetup
     /// <param name="timeout">Seconds.</param>
     internal static Claude RealClaude(IReadOnlyDictionary<string, string> env, double timeout = 120) =>
         arguments => RunClaude(arguments, env, timeout).GetAwaiter().GetResult();
+
+    /// <summary>For what the user did not click: Claude Code does not update itself on the way.</summary>
+    internal static Claude QuietClaude(IReadOnlyDictionary<string, string> env, double timeout) =>
+        RealClaude(new Dictionary<string, string>(LaunchPlanner.LaunchEnvironment(env), StringComparer.OrdinalIgnoreCase) { ["DISABLE_AUTOUPDATER"] = "1" }, timeout);
 
     private static async Task<(int Status, string Output)> RunClaude(IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> env, double timeout)
     {

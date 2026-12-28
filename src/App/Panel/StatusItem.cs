@@ -11,6 +11,7 @@ internal sealed class StatusItem(Store store)
 {
     private PDPanelWindow? panel;
     internal event Action? PanelClosed;
+    internal bool IsOpen => panel is not null;
 
     internal void TrayClick(Action openMenu)
     {

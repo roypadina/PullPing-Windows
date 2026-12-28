@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using PadinaDesign;
+using PadinaKit;
 
 namespace PullPing.App;
 
@@ -11,12 +12,12 @@ internal sealed class SettingsWindow : PDWindow
     private readonly Store store;
     private readonly PDSettings settings;
 
-    internal SettingsWindow(Store store) : base("PullPing Settings", new Border(), 940, 660)
+    internal SettingsWindow(Store store, KitParts? kit = null) : base("PullPing Settings", new Border(), 940, 660)
     {
         this.store = store;
         MinHeight = Math.Min(480, PDScreen.Room().Height);
         MinWidth = MaxWidth = Width;
-        settings = Make(store, store.SettingsPage, this, page => store.SettingsPage = page);
+        settings = Make(store, store.SettingsPage, this, page => store.SettingsPage = page, kit?.Updater, kit?.Usage);
         Content = settings;
         this.AddAppKeys(store);
         CommandBindings.Add(new CommandBinding(ApplicationCommands.Undo, (_, _) => store.Undo.Undo(),
@@ -45,7 +46,8 @@ internal sealed class SettingsWindow : PDWindow
         Hide();
     }
 
-    internal static PDSettings Make(Store store, string page, Window? owner = null, Action<string>? opened = null)
+    internal static PDSettings Make(Store store, string page, Window? owner = null, Action<string>? opened = null,
+        Updater? updater = null, UsageData? usage = null)
     {
         UIElement Body(string title) => title switch
         {
@@ -56,7 +58,7 @@ internal sealed class SettingsWindow : PDWindow
             SettingsPages.Tray => NotificationSettings.Tray(store),
             SettingsPages.Phone => PhonePage.Make(store),
             SettingsPages.ShortcutKeys => GeneralPage.ShortcutsPage(store),
-            SettingsPages.General => GeneralPage.Make(store, owner),
+            SettingsPages.General => GeneralPage.Make(store, owner, updater, usage),
             SettingsPages.Automations => AutomationsPage.Make(store, owner!),
             SettingsPages.Rules => RulesPage.Make(store, owner!),
             _ => new PDPane(),

@@ -38,9 +38,18 @@ jobs:
         if: ${{ !cancelled() }}  # one red suite does not hide the next
         run: tests\AppModel\bin\Debug\net10.0\PullPing.AppModel.Tests.exe
 
+      # Also draws every screen with made-up accounts, light and dark.
       - name: Test the windows
         if: ${{ !cancelled() }}  # one red suite does not hide the next
         run: tests\Windows\bin\Debug\net10.0-windows10.0.19041.0\PullPing.Windows.Tests.exe
+        env:
+          PULLPING_PICTURES: ${{ runner.temp }}\pictures
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: windows-pictures
+          path: ${{ runner.temp }}\pictures
 
       - name: Package
         shell: bash

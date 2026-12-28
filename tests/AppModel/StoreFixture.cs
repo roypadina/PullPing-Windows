@@ -56,6 +56,14 @@ internal sealed class FakeWindows : IWindows
     public void AskReminder(ValueSet<string> ids) => Reminders.Add(ids);
     public void ShowWelcome() { }
     public void ShowAbout() { }
+    public MenuEntry UpdateEntry => new("Check for Updates…", new("update", () => { }));
+    public ValueList<MenuEntry> GuideEntries => [new("PullPing Guide", new("guide", () => { }))];
+    public ValueList<MenuEntry> CardEntries { get; set; } = [];
+    internal Dictionary<string, int> Counts { get; } = [];
+    public void ReportBug() { }
+    public void RequestFeature() { }
+    public void Support() { }
+    public void Count(string name, int by = 1) => Counts[name] = Counts.GetValueOrDefault(name) + by;
     public void Quit() { }
     public Task<bool> Confirm(string title, string text, string button) { Asked.Add(title); return Task.FromResult(Answer); }
     public string? ChooseFolder() => Folder;

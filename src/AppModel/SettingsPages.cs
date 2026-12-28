@@ -367,6 +367,7 @@ internal static class WelcomeText
     ];
     internal const string TraySettings = "Taskbar Settings…", TraySettingsTip = "Opens Windows' settings for the icons in the taskbar";
     internal const string AddAccount = "Add Account…", AddAccountTip = "Sign in with GitHub or a token, in Settings", Done = "Done", DoneTip = "Close this window (Enter)";
+    internal const string Free = "Free and open source", Coffee = "If PullPing saves you time, a coffee on Ko-fi keeps the next one coming.";
     /// <summary>Also on Settings, General.</summary>
     internal const string OpenAtLogin = "Start with Windows", OpenAtLoginOff = "Windows holds it back: turn PullPing on in Task Manager › Startup apps.";
 }
@@ -376,11 +377,12 @@ internal static class AboutText
 {
     internal const string WindowTitle = "About PullPing", Name = "PullPing", MadeBy = "Made by Roy Padina", Copyright = "© Roy Padina · MIT";
     internal const string Story = "I'm a software engineer from Israel who builds small, focused tools to fix the little annoyances in my own day — then shares them free and open source.";
-    internal const string HelpTitle = "Have an idea, or want to help build it?", HelpText = "Feature requests and pull requests are welcome.";
+    internal const string HelpTitle = "Have an idea, or want to help build it?", HelpText = "Feature requests and pull requests are welcome. Ko-fi supporters go to the front of the queue.";
+    internal const string Coffee = "If this app saves you time, a coffee on Ko-fi keeps the next one coming. ☕";
+    internal const string GuideTip = "A short tour of the panel, accounts, notifications, the window, reminders and agents";
     /// <summary>"0.18.0".</summary>
     internal static string Version => typeof(AboutText).Assembly.GetName().Version?.ToString(3) ?? "";
     private const string WindowsRepo = "https://github.com/roypadina/PullPing-Windows";
-    internal static readonly Url GitHub = new(WindowsRepo), Issues = new(WindowsRepo + "/issues"), Help = new(WindowsRepo + "#readme"),
-        ReportBug = new(WindowsRepo + "/issues/new?template=bug_report.yml"), RequestFeature = new(WindowsRepo + "/issues/new?template=feature_request.yml"),
-        Contribute = new(WindowsRepo + "/blob/main/CONTRIBUTING.md"), License = new(WindowsRepo + "/blob/main/LICENSE");
+    internal static readonly Url GitHub = new(WindowsRepo), Releases = new(WindowsRepo + "/releases"), Help = new(WindowsRepo + "#readme"),
+        Contribute = new(WindowsRepo + "/blob/main/CONTRIBUTING.md"), KoFi = new("https://ko-fi.com/roypadina"), License = new(WindowsRepo + "/blob/main/LICENSE");
 }

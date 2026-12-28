@@ -6,7 +6,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using Microsoft.Win32;
 using PadinaDesign;
-using WindowsKit;
+using PadinaKit;
 
 namespace PullPing.App;
 
@@ -16,7 +16,7 @@ internal sealed class AppHost(Application app, string first) : IWindows
 {
     internal static bool IsDemo => Environment.GetEnvironmentVariable("PULLPING_DEMO") == "1";
     /// <summary>The user's links and sign-in entry are for the user's own copy.</summary>
-    private static bool IsOwnCopy => !IsDemo && !AppHome.IsTest;
+    internal static bool IsOwnCopy => !IsDemo && !AppHome.IsTest;
     private static string Exe => Environment.ProcessPath!;
 
     private readonly List<string> early = [];
@@ -26,6 +26,7 @@ internal sealed class AppHost(Application app, string first) : IWindows
     private PowerAndNetwork? power;
     private Store? store;
     private StatusItem? panel;
+    private KitParts? kit;
     private (TrayPicture Picture, PDTray Tray)? tray;
     private bool trayWanted, testOpensAtLogin;
     private MainWindow? main;
@@ -34,6 +35,18 @@ internal sealed class AppHost(Application app, string first) : IWindows
     private AboutWindow? about;
 
     private static readonly Guid NotSaved = new("6b1f1c52-3a0e-4c55-9a39-2f3c6f0a7d10");
+
+    /// <summary>Quit began: nothing opens any more.</summary>
+    internal bool IsEnding { get; private set; }
+    /// <summary>Called when Quit begins: from then on a new start waits for the end of this copy.</summary>
+    internal Action? Ending { get; set; }
+
+    /// <summary>What an update would break off or lose now, in words for the user.</summary>
+    internal string? BusyWith => store?.BusyWith ?? (drafts.Values.Any(x => x.HasEdits) ? "a draft has changes that are not posted" : null);
+
+    /// <summary>Something else is before the user: the guide waits. Pop-ups do not count: an alert stays until it is answered and would hold the guide back.</summary>
+    internal bool IsBusyForGuide => welcome?.IsVisible == true || panel?.IsOpen == true || kit?.Cards.Entries().Count > 0
+        || app.Windows.OfType<Window>().Any(x => x is { IsVisible: true, Owner: not null });
 
     internal void Start()
     {
@@ -65,6 +78,9 @@ internal sealed class AppHost(Application app, string first) : IWindows
             return;
         }
         notices.Store = store;
+        var parts = kit = new KitParts(app, this, store, preview: IsDemo);
+        // Also the windows that the kit opens itself.
+        EventManager.RegisterClassHandler(typeof(PDWindow), FrameworkElement.LoadedEvent, new RoutedEventHandler((_, _) => { if (!IsEnding) parts.MakeWay(); }));
         panel = new StatusItem(store);
         panel.PanelClosed += () => { if (tray is { } shown) shown.Tray.PanelClosed = DateTime.UtcNow; };
         store.Changed += DrawTray;
@@ -75,18 +91,50 @@ internal sealed class AppHost(Application app, string first) : IWindows
         power.Wake += () => store.SetPaused(false);
         power.NetworkBack += store.NetworkBack;
         power.NetworkLost += store.NetworkLost;
-        power.SessionEnding += store.Stop;
-        if (IsOwnCopy) Tried("the pullping:// links were not registered", () => LinkHandler.Register(Exe));
-
-        var isNew = !IsDemo && store.Prefs?.Flag(DefaultsKey.DidShowWelcome) is not true;
-        if (isNew)
+        power.SessionEnding += () =>
         {
-            store.Prefs?.Set(DefaultsKey.DidShowWelcome, true);
-            ShowWelcome();
+            store.Stop();
+            parts.Usage.Stop();
+        };
+        var ranBefore = !IsNew;
+        if (IsOwnCopy)
+        {
+            Tried("the pullping:// links were not registered", () => LinkHandler.Register(Exe));
+            Tried("pullping was not added to PATH", parts.AddToPath);
+            if (parts.VersionChanged(ranBefore)) RenewPlugin(store);
         }
-        else Receive(first);
+        if (!IsDemo) _ = parts.Begin(Program.Outcome(first), ranBefore, Program.IsSilent(first));
+
+        // A link is followed on the very first start too, in front of Welcome.
+        var welcomed = !Program.IsSilent(first) && WelcomeOnce();
+        if (!welcomed || Links.Parse(first) is not null) Receive(first);
         foreach (var text in early) Receive(text);
         early.Clear();
+    }
+
+    private bool IsNew => !IsDemo && store!.Prefs?.Flag(DefaultsKey.DidShowWelcome) is not true;
+
+    /// <summary>At the first start that the user made: one at sign-in must not use it up.</summary>
+    private bool WelcomeOnce()
+    {
+        if (!IsNew) return false;
+        store!.Prefs?.Set(DefaultsKey.DidShowWelcome, true);
+        ShowWelcome();
+        return true;
+    }
+
+    /// <summary>Claude Code holds its own copy of the plugin. Sessions that are open keep the old one, which goes on working with this version.</summary>
+    private static async void RenewPlugin(Store store)
+    {
+        store.SettingUpPlugin = true;
+        try
+        {
+            var ran = await Task.Run(() => AgentSetup.BundledPlugin() is { } folder
+                ? AgentSetup.RenewOwnPlugin(folder, AgentSetup.QuietClaude(Paths.Environment, timeout: 120)) : []);
+            if (ran.Count > 0) EventLog.Info("app", "the Claude Code plugin was renewed");
+        }
+        catch (Exception e) { EventLog.Info("app", $"the Claude Code plugin was not renewed: {e.Message}"); }  // no Claude Code here, or it does not answer: Settings has the button
+        finally { store.SettingUpPlugin = false; }
     }
 
     /// <summary>
@@ -95,20 +143,35 @@ internal sealed class AppHost(Application app, string first) : IWindows
     /// </summary>
     internal void Receive(string text)
     {
+        if (IsEnding) return;
         if (store is null) { early.Add(text); return; }
         if (text == Program.Quit) { Quit(); return; }
         if (text == Program.Background) return;
+        if (text == Program.InstallUpdate) { kit!.InstallUpdate(); return; }
+        if (Program.Outcome(text) is { } outcome)
+        {
+            if (text != first) _ = kit!.Updater.ApplyOutcome(outcome);  // `Begin` has the one of this copy's own start
+            return;
+        }
         var link = Links.Parse(text);
         switch (link?.Kind)
         {
             case LinkKind.Refresh: store.Refresh(); break;
             case LinkKind.Settings: ShowSettings(); break;
-            default: Main().ShowMain(link?.Pr); break;
+            case LinkKind.Open: Main().ShowMain(link.Pr); break;
+            default:
+                kit!.Guide.UserOpenedApp();
+                if (!WelcomeOnce()) Main().ShowMain();
+                break;
         }
     }
 
     public void Quit()
     {
+        if (IsEnding) return;
+        IsEnding = true;
+        Ending?.Invoke();
+        kit?.Dispose();
         power?.Dispose();
         store?.Stop();
         notices?.DismissAll();
@@ -165,9 +228,10 @@ internal sealed class AppHost(Application app, string first) : IWindows
         panel?.ClosePanel();
         if (settings is null)
         {
-            settings = new SettingsWindow(store!);
+            settings = new SettingsWindow(store!, kit);
             settings.Closed += (_, _) => settings = null;
         }
+        if (!settings.IsVisible) Count(UsageCounter.SettingsOpened);
         settings.Show(page, group);
         settings.Bring();
     }
@@ -189,12 +253,37 @@ internal sealed class AppHost(Application app, string first) : IWindows
         panel?.ClosePanel();
         if (about is null)
         {
-            about = new AboutWindow();
+            about = new AboutWindow(store!, kit!);
             about.AddAppKeys(store!);
             about.Closed += (_, _) => about = null;
         }
         about.Bring();
     }
+
+    // MARK: The kit's parts
+
+    private static MenuEntry Entry(PDMenuEntry entry, string key) =>
+        new(entry.Title, entry.Run is { } run ? new(key, run) : null) { Key = entry.Key, Enabled = entry.Enabled && entry.Run is not null };
+
+    public MenuEntry UpdateEntry => Entry(UpdateMenu.Entry(kit!.Updater), "update") with { Glyph = kit!.Updater.State.Version is null ? "" : Glyphs.Download };
+    public ValueList<MenuEntry> GuideEntries => kit!.Guide.MenuEntries().Select((x, i) => Entry(x, $"guide|{i}")).ToValueList();
+    public ValueList<MenuEntry> CardEntries => kit!.Cards.Entries().Select((x, i) => Entry(x, $"card|{i}")).ToValueList();
+
+    public void ReportBug() => Report(FeedbackKind.Bug);
+    public void RequestFeature() => Report(FeedbackKind.Feature);
+    private void Report(FeedbackKind kind)
+    {
+        panel?.ClosePanel();
+        kit!.Report(kind);
+    }
+
+    public void Support()
+    {
+        panel?.ClosePanel();
+        kit!.Support();
+    }
+
+    public void Count(string name, int by = 1) => kit?.Usage.Count(name, by);
 
     public void ShowDraft(string runID)
     {

@@ -77,7 +77,7 @@ internal sealed class AutomationSettings
         button = new PDButton("Install", async () =>
         {
             if (working || folder is not { } plugin) return;
-            working = true;
+            working = store.SettingUpPlugin = true;
             Update();
             try
             {
@@ -89,7 +89,7 @@ internal sealed class AutomationSettings
                 state.Text = AutomationsText.LiveInstalled;
             }
             catch (Exception error) { state.Text = error.Message; }
-            finally { working = false; Update(); }
+            finally { working = store.SettingUpPlugin = false; Update(); }
         }, "Install the Claude Code plugin", small: true);
         var line = new PDLine(AutomationsText.LiveTitle, control: PD.H(8, progress, button));
         var content = PD.V(0, line, state.Margin(16, 0, 16, 8));

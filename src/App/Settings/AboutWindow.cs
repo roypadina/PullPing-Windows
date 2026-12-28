@@ -1,14 +1,14 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using PadinaDesign;
+using PadinaKit;
 
 namespace PullPing.App;
 
 internal sealed class AboutWindow : PDWindow
 {
-    internal AboutWindow() : base(AboutText.WindowTitle, Make(), 380) { }
+    internal AboutWindow(Store store, KitParts kit) : base(AboutText.WindowTitle, Make(store, kit.Updater), 380) { }
 
     protected override void OnClosing(CancelEventArgs e)
     {
@@ -17,7 +17,7 @@ internal sealed class AboutWindow : PDWindow
         Hide();
     }
 
-    internal static FrameworkElement Make()
+    internal static FrameworkElement Make(Store store, Updater updater)
     {
         FrameworkElement Center(string text, PDFont font, string ink = PDColor.Ink)
         {
@@ -26,24 +26,45 @@ internal sealed class AboutWindow : PDWindow
             return words;
         }
 
-        PDButton Link(string label, Url url, string tip, PDButtonKind kind = PDButtonKind.Quiet) =>
-            new(label, () =>
-            {
-                try { using var opened = Process.Start(new ProcessStartInfo(url.Text) { UseShellExecute = true }); }
-                catch (Win32Exception) { }
-            }, tip, kind, small: true);
+        PDButton Button(string label, Action act, string tip, PDButtonKind kind = PDButtonKind.Quiet) => new(label, act, tip, kind, small: true);
+        PDButton Link(string label, Url url, string tip, PDButtonKind kind = PDButtonKind.Quiet) => Button(label, () => store.Windows.Open(url), tip, kind);
+        var windows = store.Windows;
 
         return PD.V(12,
             new Image { Source = AppIcon.Picture(), Width = 96, Height = 96, HorizontalAlignment = HorizontalAlignment.Center },
-            PD.V(2, Center(AboutText.Name, PDFont.Sentence).Heading(1), Center($"Version {AboutText.Version}", PDFont.Meta, PDColor.SecondaryInk)),
-            PD.V(6, Center(AboutText.MadeBy, PDFont.Title), Center(AboutText.Story, PDFont.Body)),
-            Centered(new PDFlow(8, Link("GitHub", AboutText.GitHub, "Open the source code in the browser"),
-                Link("Report an issue", AboutText.Issues, "Open the issues on GitHub")).Margin(0, 2)),
+            PD.V(2, Center(AboutText.Name, PDFont.Sentence).Heading(1), Center($"Version {AboutText.Version} · Beta", PDFont.Meta, PDColor.SecondaryInk),
+                Centered(UpdateButton(updater)).Margin(0, 4, 0, 0)),
+            PD.V(6, Center(AboutText.MadeBy, PDFont.Title), Center(AboutText.Story, PDFont.Body), Center(AboutText.Coffee, PDFont.Body)),
+            Centered(new PDFlow(8, Button("Support on Ko-fi ☕", windows.Support, "Open ko-fi.com in the browser", PDButtonKind.Filled),
+                Link("GitHub", AboutText.GitHub, "Open the source code in the browser")).Margin(0, 2)),
+            Centered(new PDFlow(8, Button("PullPing Guide", () => windows.GuideEntries[0].Run!.Run(), AboutText.GuideTip),
+                Link("Release Notes", AboutText.Releases, "Open the Releases page on GitHub"))),
             PD.Hairline(),
             PD.V(6, Center(AboutText.HelpTitle, PDFont.Title), Center(AboutText.HelpText, PDFont.Meta, PDColor.SecondaryInk)),
-            Centered(new PDFlow(8, Link("Request a feature", AboutText.RequestFeature, "Open a form on GitHub"),
+            Centered(new PDFlow(8, Button("Report a Bug…", windows.ReportBug, "No GitHub account needed"),
+                Button("Request a Feature…", windows.RequestFeature, "No GitHub account needed"),
                 Link("Contribute", AboutText.Contribute, "How to help, on GitHub"))),
             Centered(Link(AboutText.Copyright, AboutText.License, "Read the MIT licence", PDButtonKind.Plain))).Margin(24, 24, 24, 24);
+    }
+
+    /// <summary>"Check for Updates…", and "Install Update 0.19.0…" as soon as there is one. Also on Settings, General.</summary>
+    internal static PDButton UpdateButton(Updater updater)
+    {
+        var button = new PDButton(UpdateMenu.Entry(updater).Title, () => UpdateMenu.Entry(updater).Run?.Invoke(), "Look for a newer version", small: true);
+        void Paint(UpdateState _)
+        {
+            var entry = UpdateMenu.Entry(updater);
+            button.Label(entry.Title);
+            button.IsEnabled = entry.Enabled;
+        }
+        button.Loaded += (_, _) =>
+        {
+            updater.Changed += Paint;
+            Paint(updater.State);
+        };
+        button.Unloaded += (_, _) => updater.Changed -= Paint;
+        button.IsEnabled = UpdateMenu.Entry(updater).Enabled;
+        return button;
     }
 
     private static T Centered<T>(T control) where T : FrameworkElement

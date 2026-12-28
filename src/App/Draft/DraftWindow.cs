@@ -29,6 +29,9 @@ internal sealed class DraftWindow : PDWindow
         Closed += (_, _) => closingForGood = true;
     }
 
+    /// <summary>The user changed the text and has not posted it. It is only in this window.</summary>
+    internal bool HasEdits => !closingForGood && ((DraftView)Content).HasEdits;
+
     // The caller keeps the hidden window by run id. A normal close keeps the editor, including its undo history.
     protected override void OnClosing(CancelEventArgs e)
     {
@@ -64,6 +67,7 @@ internal sealed class DraftView : Grid, IChanges
     private sealed record Moved(bool Changed);
     private sealed record PostState(DraftPost.Event Choice, bool Posting, string? Refusal, string? Message);
 
+    internal bool HasEdits => editor is not null && body != draft.Body;
     internal event Action? Posted;
     private event Action? Edited;
     event Action? IChanges.Changed

@@ -267,7 +267,26 @@ internal sealed partial class Store
         Begin(new(a, a, pr, account.Login, null, ManualID(t), $"background|{runID}", file, t) { Prompt = false, Trying = true, PastLimit = true });
     }
 
+    // MARK: Busy
+
+    /// <summary>The Claude Code plugin is being installed or renewed.</summary>
+    internal bool SettingUpPlugin { get; set => Put(ref field, value); }
+
+    /// <summary>
+    /// What ending the app now would break off or lose, in words for the user; null = nothing. An update waits for it. Agents in windows of their own are not in
+    /// here: they go on without the app.
+    /// </summary>
+    internal string? BusyWith =>
+        posting > 0 ? "a draft is being posted"
+        : backgroundJobs.Count > 0 ? "an agent is working in the background"
+        : AutomationFile.Runs.Any(x => x.IsStarting && Clock.Now.Since(x.At) is >= 0 and < Delivery.StartLimit) ? "an agent is being started"
+        : SettingUpPlugin ? "the Claude Code plugin is being set up"
+        : Editing.Drafts.Count > 0 ? "a rule has changes that are not saved"
+        : null;
+
     // MARK: Posting
+
+    private int posting;
 
     /// <summary>The drafts that are being posted or were: a second click or a second window posts nothing.</summary>
     private readonly HashSet<string> posts = new(StringComparer.Ordinal);
@@ -309,6 +328,7 @@ internal sealed partial class Store
         if (DraftOf(draft.RunID) is null) return DraftText.Gone;
         if (!posts.Add(draft.RunID)) return "This draft was posted already, or is being posted.";
         var posted = false;
+        posting++;
         try
         {
             var connection = GitHub.Connect(account);
@@ -327,7 +347,11 @@ internal sealed partial class Store
         }
         catch (DraftPost.UnansweredException problem) { return problem.Message; }
         catch (Exception problem) { return $"GitHub didn't take it: {BackgroundRunner.Why(problem)}"; }
-        finally { if (!posted) posts.Remove(draft.RunID); }
+        finally
+        {
+            posting--;
+            if (!posted) posts.Remove(draft.RunID);
+        }
         ConfirmPosting(draft.Login);
         var what = $"{e.Title} as @{account.Login}";
         DropDraft(draft.RunID, x => x with { Draft = null, Detail = $"Posted: {what}" });

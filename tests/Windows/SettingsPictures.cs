@@ -1,7 +1,9 @@
+using System.IO;
 using System.Security.Cryptography;
 using System.Windows.Controls;
 using System.Windows.Media;
 using PadinaDesign;
+using PadinaKit;
 using PullPing.App;
 
 namespace PullPing.Tests;
@@ -128,13 +130,27 @@ public sealed class SettingsPictures
             Page("shortcuts-on", SettingsPages.ShortcutKeys, store, 850);
             store.Settings = store.Settings with { SingleKeyShortcuts = false };
             Page("shortcuts-off", SettingsPages.ShortcutKeys, store, 850);
-            Page("general-default", SettingsPages.General, store, 800);
+            WpfHost.Save("general-default", () => SettingsWindow.Make(store, SettingsPages.General, updater: Kit.Updater, usage: Kit.Usage), 940, 1500);
             store.SetTracked(state => state.IgnoredIDs = ["ignored"]);
             WpfHost.Save("general-startup-blocked", () => GeneralPage.Make(store, null, blocked: true), 732, 800);
 
             WpfHost.Save("welcome-first-start", () => WelcomeWindow.Make(store), 440, 0);
-            WpfHost.Save("about-default", AboutWindow.Make, 380, 0);
+            WpfHost.Save("about-default", () => AboutWindow.Make(store, Kit.Updater), 380, 0);
         });
+    }
+
+    /// <summary>The kit's parts as in a released build, in memory: they ask nobody and remember nothing.</summary>
+    private static readonly (Updater Updater, UsageData Usage) Kit = MakeKit();
+
+    private static (Updater, UsageData) MakeKit()
+    {
+        var app = KitApp.From(typeof(KitParts).Assembly, "PullPing", KitParts.Slug, KitParts.Repository, Path.Combine(Path.GetTempPath(), "pullping-no-kit")) with
+        {
+            UpdateFeed = new("http://127.0.0.1:1/appcast.xml"), UpdateKey = Convert.ToBase64String(new byte[32]), FeedbackEndpoint = new("http://127.0.0.1:1"),
+        };
+        var kept = new KitStore(null);
+        var updater = new Updater(app, kept, new(() => null, _ => Task.CompletedTask, () => { }, act => act(), () => TimeSpan.Zero));
+        return (updater, new(app, kept, 1, () => updater.ForUsageData, KitApps.UninstallKeys, appSettings: () => new Dictionary<string, string>()));
     }
 
     private static void Page(string name, string page, Store store, double height = 660) =>

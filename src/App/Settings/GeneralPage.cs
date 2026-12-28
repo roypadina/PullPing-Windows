@@ -2,7 +2,7 @@ using System.Security;
 using System.Windows;
 using System.Windows.Controls;
 using PadinaDesign;
-using WindowsKit;
+using PadinaKit;
 using static PullPing.App.SettingViews;
 
 namespace PullPing.App;
@@ -12,7 +12,11 @@ internal static class GeneralPage
     private sealed record Login(bool On, bool Blocked);
     private sealed record KeysState(bool On);
 
-    internal static FrameworkElement Make(Store store, Window? owner, bool blocked = false)
+    /// <summary>The app's promise beside the usage data switch.</summary>
+    internal const string Never = "Never repository names, titles, account names, tokens or ntfy topics.";
+
+    /// <param name="updater">With <paramref name="usage"/> the kit's parts; null: a page without them.</param>
+    internal static FrameworkElement Make(Store store, Window? owner, Updater? updater = null, UsageData? usage = null, bool blocked = false)
     {
         var startup = new PDGroup("",
             Picker(store, "Check GitHub every", SettingsChoices.Polls, () => store.Settings.PollIntervalMinutes,
@@ -33,10 +37,16 @@ internal static class GeneralPage
                 store.CompactActivity();
             }),
             new PDBlock(Watch(store, reset, () => store.IgnoredCount, n => reset.Label(SettingsChoices.ResetIgnored(n)), () => store.IgnoredCount > 0)));
-        var version = Button("About PullPing…", store.Windows.ShowAbout, "Version and where to report an issue");
+        var guide = Button("PullPing Guide", () => store.Windows.GuideEntries[0].Run!.Run(), AboutText.GuideTip);
+        guide.HorizontalAlignment = HorizontalAlignment.Left;
+        var version = Button("About PullPing…", store.Windows.ShowAbout, "Version, who made it, and where to report an issue");
         var welcome = Button("Welcome Guide…", store.Windows.ShowWelcome, "The window from the first launch");
-        var about = new PDGroup("About", new PDBlock(new PDFlow(8, version, welcome)));
-        return new PDPane(startup, inbox, tracking, about);
+        var support = Button("Support on Ko-fi ☕", store.Windows.Support, "Open ko-fi.com in the browser");
+        var about = new PDGroup("About", new PDBlock(new PDFlow(8, version, welcome, support)));
+        List<UIElement> groups = [startup, inbox, tracking];
+        if (usage is not null && UsageSettings.Group(usage, Never, owner) is { } shared) groups.Add(shared);  // a build without a relay sends nothing, so no switch either
+        if (updater is not null) groups.Add(UpdateSettings.Group(updater));
+        return new PDPane([.. groups, new PDGroup("Guide", new PDBlock(guide)), about]);
     }
 
     internal static FrameworkElement Startup(Store store, Window? owner, bool exampleBlocked = false)

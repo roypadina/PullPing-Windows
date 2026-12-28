@@ -9,8 +9,11 @@ internal static class Menus
         var now = store.Clock.Now;
         var paused = store.Settings.IsPaused(now);
         MenuEntry Pause(string title, Snooze option) => new(title, new($"pause|{option}", () => store.Pause(option.Until(store.Clock.Now))));
+        var card = store.Windows.CardEntries;
         return
         [
+            .. card,
+            .. card.Count > 0 ? new[] { MenuEntry.Line } : [],
             new("Open PullPing", new("main", store.Windows.ShowMain)) { Key = Shortcuts.Keys(Command.MainWindow) },
             new("Activity", new("activity", store.ShowActivity)),
             new("Refresh Now", new("refresh", store.Refresh)),
@@ -21,13 +24,16 @@ internal static class Menus
                 new("Resume", new("resume", () => store.Pause(null))) { Enabled = paused }),
             .. paused ? new MenuEntry[] { new($"Paused until {Ages.Time(store.Settings.PausedUntil!.Value)}") } : [],
             MenuEntry.Line,
+            store.Windows.UpdateEntry,
+            MenuEntry.Line,
             new("Settings…", new("settings", () => store.Windows.ShowSettings())) { Key = Shortcuts.Keys(Command.Settings) },
             MenuEntry.Line,
-            new("Report a Bug…", new("bug", () => store.Windows.Open(AboutText.ReportBug))),
-            new("Request a Feature…", new("feature", () => store.Windows.Open(AboutText.RequestFeature))),
+            new("Report a Bug…", new("bug", store.Windows.ReportBug)),
+            new("Request a Feature…", new("feature", store.Windows.RequestFeature)),
             MenuEntry.Line,
-            new("PullPing Help", new("help", () => store.Windows.Open(AboutText.Help))),
             new("About PullPing", new("about", store.Windows.ShowAbout)),
+            .. store.Windows.GuideEntries,
+            new("Support on Ko-fi ☕", new("support", store.Windows.Support)),
             MenuEntry.Line,
             new("Quit PullPing", new("quit", store.Windows.Quit)),
         ];

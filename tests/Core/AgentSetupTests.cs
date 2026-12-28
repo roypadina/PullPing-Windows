@@ -134,6 +134,24 @@ public sealed class AgentSetupTests
         Assert.ThrowsAny<Exception>(() => AgentSetup.ChangePlugin(true, folder, _ => (0, "not json")));
     }
 
+    /// <summary>After an update and at uninstall nobody clicked: only the plugin that came from this copy is touched.</summary>
+    [Fact]
+    public void OnlyThePluginOfThisCopyIsRenewedAndRemoved()
+    {
+        using var dir = new TestFolder();
+        var (own, other) = (dir.Folder("A", "claude-marketplace"), dir.Folder("B", "claude-marketplace"));
+        List<string> Renewed(string? market, bool installed) { var (fake, changed) = Claude(market, installed); AgentSetup.RenewOwnPlugin(own, fake); return changed; }
+        List<string> Removed(string? market, bool installed) { var (fake, changed) = Claude(market, installed); AgentSetup.RemoveOwnPlugin(own, fake); return changed; }
+        Assert.Equal(["plugin marketplace update pullping", "plugin update pullping@pullping"], Renewed(own, true));
+        Assert.Equal(["plugin uninstall pullping@pullping", "plugin marketplace remove pullping"], Removed(own, true));
+        foreach (var (market, installed) in new[] { (null, false), (own, false), (other, true) })
+        {
+            Assert.Empty(Renewed(market, installed));
+            Assert.Empty(Removed(market, installed));
+        }
+        Assert.Throws<AutomationCLI.Failure>(() => AgentSetup.RenewOwnPlugin(own, _ => (127, "not found")));
+    }
+
     [Fact]
     public void TestSetupCommandPrintsAndChecksItsArguments()
     {

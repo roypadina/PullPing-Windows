@@ -384,10 +384,12 @@ public sealed class StoreBackgroundTests
         Assert.Equal("Queued in the background · Review in Background", world.Notifications.Runs[^1].Line.Text);
         await desk.Hanging();
         store.PumpBackground();
+        Assert.Equal("an agent is working in the background", store.BusyWith);  // an update waits
         Assert.Equal([BackgroundStatus.Running, BackgroundStatus.Queued], desk.Rules.Load().Runs.Select(x => x.Status!.Value));
         Assert.Equal(1, desk.Agent.Starts);
         desk.Agent.Hangs = false;
         await desk.Ended(2);
+        Assert.Null(store.BusyWith);
         Assert.All(desk.Rules.Load().Runs, x => Assert.True(x.Ok, x.Detail));
         Assert.Equal(2, desk.Agent.Starts);
         Assert.False(StandInAgent.Runs(desk.Agent.ChildPid));  // what an agent leaves behind ends with it
@@ -516,7 +518,10 @@ public sealed class StoreBackgroundTests
         Assert.Equal("PullPing has not posted as @dana before: confirm it first.", await store.PostDraft(draft, "Fine.", DraftPost.Event.Comment));
         Assert.Empty(desk.Posts);
 
-        var both = await Task.WhenAll(store.PostDraft(draft, "Fine.\r\nReally\u202E.", DraftPost.Event.Approve, askedNow: true), store.PostDraft(draft, "Fine.", DraftPost.Event.Approve, askedNow: true));
+        var posting = Task.WhenAll(store.PostDraft(draft, "Fine.\r\nReally\u202E.", DraftPost.Event.Approve, askedNow: true), store.PostDraft(draft, "Fine.", DraftPost.Event.Approve, askedNow: true));
+        Assert.Equal("a draft is being posted", store.BusyWith);
+        var both = await posting;
+        Assert.Null(store.BusyWith);
         Assert.Equal([null, "This draft was posted already, or is being posted."], both);
         var (name, variables) = FakeTransport.Operation(Assert.Single(desk.Posts));
         var sent = Json.Object(variables["input"]);

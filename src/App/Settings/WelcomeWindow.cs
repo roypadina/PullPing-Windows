@@ -33,7 +33,8 @@ internal sealed class WelcomeWindow : PDWindow
                 line.Glyph == Glyphs.Info ? TrayButton().Margin(0, 5) : null),
             left: new Border { Width = 28, VerticalAlignment = VerticalAlignment.Top, Child = AppIcons.Icon(AppIcons.Of(line.Glyph), 20, PDColor.Accent) }
                 .Margin(0, 3, 12))).ToArray();
-        var body = PD.V(16, [.. lines, new PDGroup("", GeneralPage.Startup(store, owner))]);
+        var body = PD.V(16, [.. lines, new PDGroup("", GeneralPage.Startup(store, owner)),
+            new PDGroup("", new PDLine(WelcomeText.Free, WelcomeText.Coffee, new PDButton("Support on Ko-fi ☕", store.Windows.Support, "Open ko-fi.com in the browser", small: true)))]);
         var add = new PDButton(WelcomeText.AddAccount, () =>
         {
             close?.Invoke();

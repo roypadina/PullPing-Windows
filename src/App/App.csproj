@@ -15,9 +15,11 @@
     <ProjectReference Include="../Core/Core.csproj" />
     <ProjectReference Include="../AppModel/AppModel.csproj" />
     <ProjectReference Include="../../external/PadinaDesignSystem/windows/PadinaDesign/PadinaDesign.csproj" />
-    <Compile Include="../../kit/**/*.cs" LinkBase="Kit" />
+    <ProjectReference Include="../../external/PadinaDesignSystem/windows/PadinaKit/PadinaKit.csproj" />
     <EmbeddedResource Include="../../external/PullPing/docs/icon.png" LogicalName="icon.png" />
     <EmbeddedResource Include="Resources/PullPing.ico" LogicalName="PullPing.ico" />
     <InternalsVisibleTo Include="PullPing.Windows.Tests" />
   </ItemGroup>
+  <!-- Update feed, its key and the relay for reports: given by a release build, empty in a build from source. -->
+  <Import Project="../../external/PadinaDesignSystem/windows/PadinaKit.targets" />
 </Project>
