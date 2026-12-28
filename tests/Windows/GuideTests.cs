@@ -13,7 +13,7 @@ using PullPing.App;
 
 namespace PullPing.Tests;
 
-public sealed class GuideTests
+public sealed class GuideTests(ITestOutputHelper output)
 {
     [Fact]
     public void TourCopyMatchesTheMacOrder()
@@ -39,26 +39,25 @@ public sealed class GuideTests
         }
     }
 
-    [Fact]
-    public Task TourArtDrawsTwice() => WpfHost.Run(async () =>
+    [Theory]
+    [MemberData(nameof(GuidePictures.Ids), MemberType = typeof(GuidePictures))]
+    public Task TourArtDrawsTwice(string id) => WpfHost.Run(async () =>
     {
+        var page = GuidePages.Tour.Single(page => page.Id == id);
         try
         {
-            foreach (var page in GuidePages.Tour)
-            {
-                PDLook.Use(false);
-                var light = page.Art();
-                await Draw(light);
-                PDLook.Use(true);
-                var dark = page.Art();
-                Assert.NotSame(light, dark);
-                await Draw(dark);
-            }
+            PDLook.Use(false);
+            var light = page.Art();
+            await Draw(id, light);
+            PDLook.Use(true);
+            var dark = page.Art();
+            Assert.NotSame(light, dark);
+            await Draw(id, dark);
         }
         finally { PDLook.Use(false); }
     });
 
-    private static async Task Draw(FrameworkElement art)
+    private async Task Draw(string id, FrameworkElement art)
     {
         Assert.False(art.IsHitTestVisible);
         Assert.False(art.Focusable);
@@ -79,6 +78,44 @@ public sealed class GuideTests
         frame.UpdateLayout();
         Assert.InRange(art.ActualWidth, 1, size.Width);
         Assert.InRange(art.ActualHeight, 1, size.Height);
+
+        var content = (FrameworkElement)((Viewbox)art).Child;
+        var scale = content.TransformToAncestor(art).Transform(new Point(1, 0)).X
+            - content.TransformToAncestor(art).Transform(new Point()).X;
+        output.WriteLine($"{id} ({(PDLook.Dark ? "dark" : "light")}): {content.ActualWidth:F1} × {content.ActualHeight:F1}, scale {scale:F3}");
+
+        var text = LiveFocus.Descendants(art).OfType<TextBlock>().Where(block => block.IsVisible).ToArray();
+        switch (id)
+        {
+            case "menu-bar":
+                AssertReadable("3 of 5 need you");
+                AssertReadable("9:41");
+                break;
+            case "pop-up-style":
+                AssertReadable("Island · every case");
+                AssertReadable("Hairline · a choice");
+                AssertReadable("Capsule · a choice");
+                Assert.Equal(8, text.Count(block => block.Text == "Preview"));
+                break;
+            case "remind-me":
+                AssertReadable("Open in Browser");
+                AssertReadable("Stop Tracking");
+                AssertReadable("Tomorrow at 9:00");
+                break;
+            case "window":
+                var label = AssertReadable("My Pull Requests");
+                var natural = new TextBlock { Text = label.Text, FontFamily = label.FontFamily, FontSize = label.FontSize, FontWeight = label.FontWeight };
+                natural.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                Assert.True(natural.DesiredSize.Width <= label.ActualWidth + 1, "My Pull Requests is clipped.");
+                break;
+        }
+
+        TextBlock AssertReadable(string words)
+        {
+            var block = Assert.Single(text, candidate => candidate.Text == words);
+            Assert.True(block.FontSize * scale >= 9, $"{id}: {words} is smaller than 9 px at 96 DPI.");
+            return block;
+        }
 
         var bitmap = new RenderTargetBitmap((int)size.Width, (int)size.Height, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(frame);

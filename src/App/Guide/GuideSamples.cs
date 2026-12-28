@@ -14,7 +14,7 @@ internal static class GuideSamples
 
     internal static FrameworkElement TrayAndPanel()
     {
-        var store = Sample();
+        var store = Sample(withWaiting: true);
         var summary = LookSummary.Of(store, store.PanelScope);
         var counts = summary.Counts.Select(c => new PDCount((PDRole)c.Role, c.Count, c.Words));
         var panelHeader = Fill(Text(summary.Headline, PDFont.Headline).Margin(10, 0, 8),
@@ -23,17 +23,21 @@ internal static class GuideSamples
         var header = new Border { Padding = new Thickness(12, 6, 12, 6), Child = panelHeader }
             .Color(Border.BackgroundProperty, PDColor.Hero);
 
-        var panel = Frame(V(0, header, Rows(store, PanelList.Rows(store), take: 2).Margin(8, 5, 8, 6)));
-        panel.Width = StatusPanelView.PanelWidth;
+        var panel = Frame(V(0, header, Rows(store, PanelList.Rows(store), take: 2).Margin(8, 5, 8, 6)), 426);
+        panel.HorizontalAlignment = HorizontalAlignment.Right;
+        header.CornerRadius = new CornerRadius(PDRadius.Card - 1, PDRadius.Card - 1, 0, 0);
+        header.BorderThickness = new Thickness(0, 0, 0, 1);
+        header.SetResourceReference(Border.BorderBrushProperty, PDColor.Stroke);
 
         var icon = new Image { Width = 20, Height = 20 };
         void Paint() => icon.Source = TrayPicture.Picture(store.Tray.Look, 20, TrayPicture.InkOn(!PDLook.Dark));
         Paint();
         icon.Loaded += (_, _) => { PDLook.Changed += Paint; Paint(); };
         icon.Unloaded += (_, _) => PDLook.Changed -= Paint;
-        var tray = Box(icon, PDColor.Surface, PDRadius.Field, 9, 3, PDColor.Stroke);
-        tray.HorizontalAlignment = HorizontalAlignment.Right;
-        return Fit(V(3, panel, tray));
+        var tray = Box(Fill(new Border(), right: H(12, Icon(PDGlyph.Up, 12), icon,
+            Icon("\uE701", 16), Icon("\uE767", 16), Text("9:41", PDFont.BodyStrong))),
+            PDColor.Surface, PDRadius.Field, 12, 5, PDColor.Stroke);
+        return Fit(V(4, panel, tray), width: 484);
     }
 
     internal static FrameworkElement Accounts()
@@ -48,50 +52,57 @@ internal static class GuideSamples
     internal static FrameworkElement NeedsMe()
     {
         var store = Sample();
-        return Fit(Rows(store, PanelList.Rows(store), take: 3, title: Filter.NeedsMe.Title, width: 450));
+        return Fit(Frame(Rows(store, PanelList.Rows(store), take: 3).Margin(8, 7, 8, 7), 472));
     }
 
     internal static FrameworkElement Notification() =>
-        Fit(Notice(Sample(), ReviewId, AlertStyle.Island));
+        Fit(Notice(Sample(), ReviewId, AlertStyle.Island).Margin(0, -12, 0, -12));
 
     internal static FrameworkElement PopupStyles()
     {
         var store = Sample();
-        (PopupCase Case, AlertStyle Style)[] examples =
-        [
-            (PopupCase.Direct, AlertStyle.Island),
-            (PopupCase.Review, AlertStyle.Hairline),
-            (PopupCase.Fix, AlertStyle.Capsule),
-        ];
-        store.Settings = store.Settings with { AlertStyles = examples.ToValueMap(x => x.Case, x => x.Style) };
+        var now = store.Now;
+        var previews = V(3,
+            Preview("Island · every case", PopupCase.Direct, AlertStyle.Island),
+            Preview("Hairline · a choice", PopupCase.Review, AlertStyle.Hairline),
+            Preview("Capsule · a choice", PopupCase.Fix, AlertStyle.Capsule));
+        var cases = RawValue.All<PopupCase>().Select(one => StyleSetting(one.Label, SettingsChoices.PopupStyles,
+            store.Settings.AlertStyleFor(one)));
+        var settings = V(4, Frame(V(1, [.. cases]).Margin(5, 4, 5, 4), 306),
+            Frame(StyleSetting(SettingsChoices.GroupLabel, SettingsChoices.Groups, store.Settings.GroupRows).Margin(5, 3, 5, 3), 306));
+        return Fit(H(8, previews, settings));
 
-        var page = (PDPane)NotificationSettings.Popups(store);
-        var groups = (PDStack)page.Content;
-        var styles = (PDGroup)groups.Children[0];
-        // Keep the actual pickers and Preview buttons for the three examples in the picture.
-        styles.Children.Remove(styles.Children.OfType<PDCaption>().Single());
-        var rows = (Panel)styles.Children.OfType<Border>().Single().Child;
-        foreach (var (one, row) in RawValue.All<PopupCase>().Zip(rows.Children.Cast<UIElement>()))
-            if (!examples.Any(x => x.Case == one)) row.Visibility = Visibility.Collapsed;
-        var group = (PDGroup)groups.Children[1];
-        group.Children.Remove(group.Children.OfType<PDCaption>().Single());
-        groups.Children.Clear();
-        var settings = Frame(V(6, styles, group).Margin(8, 8, 8, 8), 332);
-        var previews = V(3, [.. examples.Select(x => StyleCard(x.Case, x.Style, store.Now))]);
-        return Fit(H(5, previews, new Viewbox { Width = 230, Child = settings }));
+        FrameworkElement Preview(string caption, PopupCase one, AlertStyle style) =>
+            V(0, Text(caption, PDFont.SmallStrong).Margin(2, 0, 0, 0), StyleCard(one, style, now));
+
+        FrameworkElement StyleSetting<T>(string name, IEnumerable<(T Value, string Words)> choices, T selected)
+        {
+            var picker = SettingViews.PickerBox(store, name, choices, () => selected, _ => { });
+            var combo = (ComboBox)((ContentControl)picker).Content;
+            (combo.Height, combo.FontSize, combo.MinWidth) = (23, 11, 104);
+            var preview = SettingViews.Button("Preview", () => { }, name);
+            (preview.Height, preview.Padding, preview.FontSize) = (23, new Thickness(6, 1, 6, 1), 11);
+            preview.Label("Preview");
+            var label = Said(name, PDFont.BodyStrong with { Size = 12 }, wrap: true);
+            return Fill(label, right: H(4, picker, preview).Margin(4, 0, 0));
+        }
     }
 
     internal static FrameworkElement MainWindow()
     {
         var store = Sample();
         var all = SidebarGroup.All(store).First(group => group.Scope.IsAll);
-        var side = new SideBar("Accounts and Lists", _ => { }) { Width = 172, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden };
+        var side = new SideBar("Accounts and Lists", _ => { }) { Width = 196, Padding = new Thickness(5, 4, 5, 4), VerticalScrollBarVisibility = ScrollBarVisibility.Hidden };
         side.Set([new(all.Scope.Key, all.Title, [.. all.Rows.Select(row =>
             new SideBar.Item(row.Item.Id, row.Title, MainLook.Glyph(row.Glyph), row.Needs, row.IsNew))], CanFold: false)]);
         side.Selected = store.ListSelection.Id;
+        foreach (var group in ((StackPanel)side.Content).Children.OfType<StackPanel>())
+            foreach (var button in group.Children.OfType<Button>())
+                (button.MinHeight, button.Padding) = (24, new Thickness(5, 1, 5, 1));
 
-        var rows = Rows(store, MainList.Rows(store, MainList.Sections(store, "")), take: 2, main: true, width: 332);
+        var rows = Rows(store, MainList.Rows(store, MainList.Sections(store, "")), take: 2, main: true, width: 274);
         var title = PDWindowBar.Plain("Pull Requests");
+        title.Height = 31;
         title.SetResourceReference(Border.BackgroundProperty, PDColor.Hero);
         return Fit(Frame(V(0, title, H(0, side, rows.Margin(8, 6, 8, 6)))));
     }
@@ -100,14 +111,29 @@ internal static class GuideSamples
     {
         var store = Sample();
         var row = PanelList.Rows(store).SelectMany(section => section.Rows).Single(item => item.Id == FixId);
-        var card = new PanelCards(store, () => { }).Card(row, selected: true, open: false, firstStep: null);
-        card.Width = 450;
-        var entries = Menus.Row(store, [FixId]);
-        var remind = entries.Single(entry => entry.Title == "Remind Me");
-        var start = entries.IndexOf(remind) - 1;
-        var parent = Menu(entries.Skip(start).Take(4), highlight: remind.Title);
-        var submenu = Menu(remind.Items!).Margin(0, 32, 0, 0);
-        return Fit(V(3, card, H(2, parent, submenu).Margin(22, 0, 0)));
+        var card = new PanelCards(store, () => { }).Card(Compact(row), selected: true, open: false, firstStep: null);
+        var entries = PanelMenu.Entries(Menus.Row(store, [FixId]));
+        var remind = entries.Single(entry => entry?.Title == "Remind Me")!;
+        var parent = Menu(entries, remind.Title);
+        var submenu = Menu(remind.Items!, Remind.Title(Remind.Option.Tomorrow));
+        var scene = new Grid
+        {
+            Width = 486,
+            Children =
+            {
+                At(card, 0, 0, 442),
+                At(parent, 109, 29, 195),
+                At(submenu, 303, 90, 168),
+            }
+        };
+        return Fit(scene);
+
+        static FrameworkElement At(FrameworkElement face, double left, double top, double width)
+        {
+            (face.Width, face.HorizontalAlignment, face.VerticalAlignment, face.Margin) =
+                (width, HorizontalAlignment.Left, VerticalAlignment.Top, new Thickness(left, top, 0, 0));
+            return face;
+        }
     }
 
     internal static FrameworkElement Agents()
@@ -120,14 +146,15 @@ internal static class GuideSamples
         });
         var handler = store.Handler;
         const string title = "Handle with Agent";
-        var setting = new PDGroup(title, new PDLine(title, RuleText.Summary(handler, store.AutomationFile),
+        var setting = new PDLine(title, RuleText.Summary(handler, store.AutomationFile),
             H(8, SettingViews.Button("Edit…", () => { }, AutomationsText.HandlerEditTip),
-                RulesPage.Switch(title, handler.Enabled, _ => { }, title))));
-        var notice = Notice(store, ReviewId, AlertStyle.Island, agent: true);
-        return Fit(V(1, Frame(setting.Margin(8, 5, 8, 5), 420), notice.Margin(0, -13, 0, 0)));
+                RulesPage.Switch(title, handler.Enabled, _ => { }, title)));
+        var content = NoticeContent(store, ReviewId, agent: true) with { Code = null };
+        var notice = new NoticeView(content, AlertStyle.Island, false, false, () => { }, () => { });
+        return Fit(V(5, Frame(setting, 420), notice.Margin(0, -NoticeFrame.Inset, 0, -NoticeFrame.Inset)));
     }
 
-    private static Store Sample()
+    private static Store Sample(bool withWaiting = false)
     {
         var now = DateTimeOffset.UtcNow;
         var accounts = new[] { Fixtures.Personal with { Login = "alex" }, Fixtures.Work with { Login = "alex-work" } };
@@ -142,9 +169,12 @@ internal static class GuideSamples
             Event(FixId, EventKind.ReviewChangesRequested, "sam", 40, "Handle the expired session case too."));
         var merge = Pr(MergeId, 479, "Update the onboarding copy", "docs/onboarding", "APPROVED",
             Event(MergeId, EventKind.ReviewApproved, "jordan", 90, "Looks good.")) with { LastReadAt = now };
+        IEnumerable<TrackedPR> items = [review, fix, merge];
+        if (withWaiting)
+            items = items.Concat(Fixtures.SamplePrs(now).Where(pr => pr.Id is "PR_10" or "PR_11"));
         store.SetTracked(state =>
         {
-            state.Prs = new[] { review, fix, merge }.ToValueMap(pr => pr.Id, pr => pr);
+            state.Prs = items.ToValueMap(pr => pr.Id, pr => pr);
             state.LastPollAt = accounts.ToValueMap(a => a.Id, _ => now.AddMinutes(-2));
             state.BaselinedAccounts = accounts.Select(a => a.Id).ToValueSet();
         });
@@ -164,24 +194,30 @@ internal static class GuideSamples
     }
 
     private static PDStack Rows(Store store, IEnumerable<RowSection> sections, int take, bool main = false,
-        string? title = null, double width = double.NaN)
+        double width = double.NaN)
     {
-        var stack = V(3, title is null ? null : Text(title, PDFont.Headline));
+        var stack = V(4);
         var cards = new PanelCards(store, () => { });
         foreach (var section in sections)
         {
             var rows = section.Rows.Take(take).ToArray();
             if (rows.Length == 0) break;
             if (section.Title.Length > 0)
-                stack.Children.Add(Text($"{section.Title}  {section.Rows.Count}", PDFont.SmallStrong, PDColor.SecondaryInk).Margin(3, 0, 0, 0));
+                stack.Children.Add(Text($"{section.Title}  {section.Rows.Count}", PDFont.BodyStrong).Margin(3, 0, 0, 0));
             foreach (var row in rows)
-                stack.Children.Add(main ? MainRows.Item(store, row, selected: false, open: false, details: null)
-                    : cards.Card(row, selected: false, open: false, firstStep: null));
+                stack.Children.Add(main ? MainRows.Item(store, Compact(row), selected: false, open: false, details: null)
+                    : cards.Card(Compact(row), selected: false, open: false, firstStep: null));
             take -= rows.Length;
         }
         stack.Width = width;
         return stack;
     }
+
+    private static RowContent Compact(RowContent row) => row with
+    {
+        Size = RowSize.Dense, Dismiss = null, Owner = null, News = null,
+        Pills = row.Pills.Take(1).ToValueList(),
+    };
 
     private static NoticeView Notice(Store store, string id, AlertStyle style, bool agent = false) =>
         new(NoticeContent(store, id, agent), style, pinned: false, rowsOpen: false, () => { }, () => { })
@@ -194,12 +230,13 @@ internal static class GuideSamples
         var sample = NotificationText.Content(Fixtures.Sample(one, now), PanelCommands.None, now);
         var content = new NoticeLook(PDLook.AppIcon, null).Of(sample) with
         {
-            Who = null, Code = null, Quote = null, Next = null, Pills = [], Actions = [],
+            Headline = sample.State, Title = null, Who = null, Code = null, Quote = null, Next = null,
+            Pills = [], Primary = null, Actions = [],
         };
         // Put the three card faces close together by using some of the transparent shadow room.
         var card = new NoticeCard(content, NoticeLook.StyleOf(style), () => { }, onPin: _ => { }, compact: true);
-        ((NoticeFrame)card.Child).Width = 296;
-        card.Margin = new Thickness(-20);
+        ((NoticeFrame)card.Child).Width = 220;
+        card.Margin = new Thickness(-21, -NoticeFrame.Inset, -21, -NoticeFrame.Inset);
         return card;
     }
 
@@ -213,24 +250,32 @@ internal static class GuideSamples
         return NotificationText.Content(model, PanelCommands.None, store.Now);
     }
 
-    private static FrameworkElement Menu(IEnumerable<MenuEntry> entries, string? highlight = null)
+    private static FrameworkElement Menu(IEnumerable<PDMenuEntry?> entries, string highlight)
     {
-        // WPF paints a submenu in its own window. Lay out the same rows on the picture's surface.
-        var menu = PanelMenu.Make(entries);
-        var items = menu.Items.OfType<UIElement>().ToArray();
-        menu.Items.Clear();
-        var rows = items.Select(item => item is MenuItem { Header: TextBlock words } && words.Text == highlight
-            ? Box(item, PDColor.SoftHover, PDRadius.Field)
-            : item);
-        return Box(V(0, [.. rows]), PDColor.Surface, PDRadius.Field, 0, 5, PDColor.Stroke);
+        // A real submenu lives in a separate HWND. Draw its entries on the same surface for the picture.
+        return Box(V(0, [.. entries.Select(Row)]), PDColor.Surface, PDRadius.Field, 4, 4, PDColor.Stroke);
+
+        UIElement Row(PDMenuEntry? entry)
+        {
+            if (entry is null) return new Border { Height = 4, BorderThickness = new Thickness(0, 1, 0, 0) }
+                .Color(Border.BorderBrushProperty, PDColor.Stroke);
+            var active = entry.Title == highlight;
+            var ink = active ? PDColor.OnAccent : entry.Enabled ? PDColor.Ink : PDColor.SecondaryInk;
+            var row = Fill(Said(entry.Title, PDFont.Body, ink),
+                right: entry.Items is null ? null : Icon("\uE76C", 9, ink));
+            var face = Box(row, active ? PDColor.Accent : PDColor.Surface, PDRadius.Field, 7, 0);
+            face.Height = 19;
+            return face;
+        }
     }
 
     private static Border Frame(UIElement content, double width = double.NaN) =>
         new Border { Width = width, Child = content, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(PDRadius.Card) }
             .Color(Border.BackgroundProperty, PDColor.Window).Color(Border.BorderBrushProperty, PDColor.Stroke);
 
-    private static FrameworkElement Fit(FrameworkElement content)
+    private static FrameworkElement Fit(FrameworkElement content, double width = double.NaN)
     {
+        if (!double.IsNaN(width)) content.Width = width;
         var art = new Viewbox
         {
             Child = content, MaxWidth = 492, MaxHeight = 232, StretchDirection = StretchDirection.DownOnly,
