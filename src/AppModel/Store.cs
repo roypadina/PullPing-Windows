@@ -761,6 +761,7 @@ internal sealed partial class Store : IChanges
                 logged.AddRange(looked.Where(x => IsNew(x.Event)).Select(x => ActivityEntry.OfEvent(x.Event, pr, AccountOf(pr.AccountID)?.Login ?? "",
                     x.Quiet is not null ? ActivityEntry.Panels.NotShown : alert ? ActivityEntry.Panels.Alert : ActivityEntry.Panels.Banner, x.Quiet,
                     Settings.PushesToPhone(x.Event, pr, t), Settings.Updates, t)));
+            if (Persist && snoozedAt is null) Cards?.Observed(group.Where(IsNew), pr, asking.Where(IsNew), t);
             if (asking.Count == 0) continue;
             var (actions, waiting) = AgentButtons(pr, asking, prOffers, t);
             Notifications.Show(new(pr, asking, alert, NameFor(pr), Settings.AutoHideSeconds, actions, snoozedAt, waiting));
@@ -820,7 +821,11 @@ internal sealed partial class Store : IChanges
     // MARK: Activity
 
     /// <summary>Adds to the activity log; `Activity` follows once written. (Pop-up usage, `Kinds.Action`, is for `pullping analytics` only and never in `Activity`.)</summary>
-    internal void Record(IReadOnlyList<ActivityEntry> entries) => ActivityLog.Append(entries, Took);
+    internal void Record(IReadOnlyList<ActivityEntry> entries)
+    {
+        if (Persist) CardFacts.Recorded(this, entries);
+        ActivityLog.Append(entries, Took);
+    }
     private void Took(ValueList<ActivityEntry> all)
     {
         void Set() => Activity = all.RemoveAll(x => x.Kind == ActivityEntry.Kinds.Action);

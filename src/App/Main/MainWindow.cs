@@ -38,6 +38,11 @@ internal sealed class MainWindow : PDWindow
         if (select is not null) store.Reveal(select);
         view.RevealSelection();
         ShowInTaskbar = true;
+        if (!IsVisible)
+        {
+            if (store.Persist) store.Windows.Count("windowOpened");
+            store.Record([ActivityEntry.OfUsage(ActivityEntry.UsageAction.WindowOpened, store.Clock.Now)]);
+        }
         Bring();
         placement.EnsureVisible();
         view.BecameVisible();

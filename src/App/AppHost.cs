@@ -29,6 +29,7 @@ internal sealed class AppHost(Application app, string first) : IWindows
     private KitParts? kit;
     private (TrayPicture Picture, PDTray Tray)? tray;
     private bool trayWanted, testOpensAtLogin;
+    private long? panelOpened;
     private MainWindow? main;
     private SettingsWindow? settings;
     private WelcomeWindow? welcome;
@@ -48,6 +49,10 @@ internal sealed class AppHost(Application app, string first) : IWindows
     internal bool IsBusyForGuide => welcome?.IsVisible == true || panel?.IsOpen == true || kit?.Cards.Entries().Count > 0
         || app.Windows.OfType<Window>().Any(x => x is { IsVisible: true, Owner: not null });
 
+    internal bool IsLocked { get; private set; }
+    internal bool IsBusyForCard => panel?.IsOpen == true || notices?.Window?.IsVisible == true ||
+        app.Windows.OfType<Window>().Any(x => x.IsVisible);
+
     internal void Start()
     {
         app.DispatcherUnhandledException += (_, e) =>
@@ -60,7 +65,7 @@ internal sealed class AppHost(Application app, string first) : IWindows
         TaskScheduler.UnobservedTaskException += (_, e) => EventLog.Error("app", "unexpected", e.Exception.GetBaseException());
         PDLook.Start(app, GitHubServer.IsOther ? "PullPing · Test server" : Program.Name, icon: AppIcon.Picture());
 
-        notices = new Notices();
+        notices = new Notices(makeWay: () => kit?.MakeWay());
         try
         {
             store = Store.Launch(new StoreSeams
@@ -82,12 +87,20 @@ internal sealed class AppHost(Application app, string first) : IWindows
         // Also the windows that the kit opens itself.
         EventManager.RegisterClassHandler(typeof(PDWindow), FrameworkElement.LoadedEvent, new RoutedEventHandler((_, _) => { if (!IsEnding) parts.MakeWay(); }));
         panel = new StatusItem(store);
-        panel.PanelClosed += () => { if (tray is { } shown) shown.Tray.PanelClosed = DateTime.UtcNow; };
+        panel.PanelClosed += () =>
+        {
+            if (tray is { } shown) shown.Tray.PanelClosed = DateTime.UtcNow;
+            var opened = panelOpened;
+            panelOpened = null;
+            if (opened is { } at) parts.PanelClosed(Stopwatch.GetElapsedTime(at));
+        };
         store.Changed += DrawTray;
         ShowTrayIcon(trayWanted || IsDemo);
 
         power = new PowerAndNetwork();
-        power.Sleep += () => store.SetPaused(true);
+        power.Sleep += () => { parts.MakeWay(); store.SetPaused(true); };
+        power.Locked += () => { IsLocked = true; parts.MakeWay(); };
+        power.Unlocked += () => IsLocked = false;
         power.Wake += () => store.SetPaused(false);
         power.NetworkBack += store.NetworkBack;
         power.NetworkLost += store.NetworkLost;
@@ -198,7 +211,14 @@ internal sealed class AppHost(Application app, string first) : IWindows
         {
             var picture = new TrayPicture(store.Tray.Look);
             PDTray icon = null!;
-            icon = new PDTray(picture.Icon, () => panel.TrayClick(icon.OpenMenu), panel.MakeMenu) { Tip = store.Tray.Tip };
+            icon = new PDTray(picture.Icon, () =>
+            {
+                var wasOpen = panel.IsOpen;
+                panel.TrayClick(icon.OpenMenu);
+                if (wasOpen || !panel.IsOpen) return;
+                panelOpened = Stopwatch.GetTimestamp();
+                kit?.MakeWay();
+            }, panel.MakeMenu) { Tip = store.Tray.Tip };
             picture.Changed += () => icon.Icon = picture.Icon;
             tray = (picture, icon);
         }
@@ -217,6 +237,7 @@ internal sealed class AppHost(Application app, string first) : IWindows
     private MainWindow Main()
     {
         panel?.ClosePanel();
+        kit?.MakeWay();
         return main ??= new MainWindow(store!);
     }
 

@@ -300,6 +300,7 @@ internal abstract class NotificationPanels : INotifications
         }
         if (model.Note is null)
         {
+            if (Store is { Persist: true } store) store.Windows.Count("popupsShown");
             var lead = Notify.Lead(model.Events, model.Pr);
             seen[model.Pr.Id] = (Now, current?.Id == GroupID ? AlertStyle.Digest : model.Style, lead?.Reason, lead?.Event.Kind, HasOffer(model));
         }
@@ -555,6 +556,7 @@ internal abstract class NotificationPanels : INotifications
     private void Left(string prID, ActivityEntry.UsageAction usage, string? detail = null)
     {
         if (!seen.Remove(prID, out var x)) return;
+        if (Store is { Persist: true } store) UsageFacts.CountPopupAction(store.Windows, usage);
         Store?.Record([ActivityEntry.OfUsage(usage, Now, x.Style, x.Need, x.Event, x.Offered, Now.Since(x.At), detail)]);
     }
 

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
@@ -21,7 +22,10 @@ internal sealed class KitParts : IDisposable
     private readonly KitStore kept;
     private readonly UpdateWindow updateWindow;
     private readonly DispatcherTimer quarter = new() { Interval = TimeSpan.FromMinutes(15) };
+    private readonly DispatcherTimer calm = new() { Interval = TimeSpan.FromSeconds(10) };
+    private readonly CardFacts facts;
     private bool begun;
+    private DateTimeOffset? plannedCard;
 
     private static KitApp Made() => KitApp.From(typeof(KitParts).Assembly, Program.Name, Slug, Repository, AppHome.Folder);
     /// <summary>What the kit remembers; also for `--cleanup`, which runs without the rest.</summary>
@@ -40,6 +44,14 @@ internal sealed class KitParts : IDisposable
         Guide = new(App, kept, new(GuidePages.Tour, GuidePages.News, () => host.IsBusyForGuide));
         Guide.OpenedByUser += news => Usage.Count(news ? UsageCounter.WhatsNewOpened : UsageCounter.GuideOpened);
         Cards = new(App, kept, Usage, new(AboutText.KoFi.Text), Build, () => UsageFacts.Diagnostics(store), supporterNote: SupporterNote);
+        facts = new(kept.Number, (key, value) =>
+        {
+            if (value is { } number) kept.Set(key, number);
+            else kept.Remove(key);
+        });
+        if (store.Persist) store.Cards = facts;
+        facts.Unsettled += CancelCard;
+        calm.Tick += (_, _) => TryCard();
         quarter.Tick += (_, _) => SendUsage();
     }
 
@@ -92,7 +104,64 @@ internal sealed class KitParts : IDisposable
     }
 
     /// <summary>A window of ours opens, or something needs the user: no card now.</summary>
-    internal void MakeWay() => Cards.Close();
+    internal void MakeWay()
+    {
+        CancelCard();
+        Cards.Close();
+    }
+
+    /// <summary>After a calm look at the tray panel, give this merge or approval one try.</summary>
+    internal void PanelClosed(TimeSpan open)
+    {
+        CancelCard();
+        if (!begun || host.IsEnding || host.IsLocked) return;
+        var now = store.Clock.Now;
+        if (!facts.TakeMoment(now, open) || !facts.IsCalm(store, now)) return;
+        plannedCard = now;
+        calm.Start();
+    }
+
+    private void CancelCard()
+    {
+        calm.Stop();
+        plannedCard = null;
+    }
+
+    private void TryCard()
+    {
+        var now = store.Clock.Now;
+        var age = now - plannedCard;
+        CancelCard();
+        if (host.IsEnding || host.IsLocked || age is null || age < TimeSpan.Zero || age >= TimeSpan.FromSeconds(30)) return;
+
+        var since = kept.Date(InstalledKey);
+        Cards.MaybeShow(new(now, since, App.Version, facts.UpdatesPinged, facts.UpdatesPinged,
+            Calm: facts.IsCalm(store, now) && DesktopQuiet.Read().Settled)
+        {
+            CardShowing = host.IsBusyForCard || Guide.IsShowing || Guide.QuietForSupport(now),
+            FeedbackMinUses = CardFacts.FeedbackMinUses,
+            SupportUsesNeeded = CardFacts.SupportUsesNeeded,
+        }, () => Receipt(facts.UpdatesPinged, facts.UpdatesQuiet, facts.Merged, facts.AgentRuns, since ?? now),
+            Environment.ProcessPath is { } program ? File.GetLastWriteTimeUtc(program) : null);
+    }
+
+    internal static SupportReceipt Receipt(int updates, int quiet, int merged, int runs, DateTimeOffset since)
+    {
+        var culture = CultureInfo.CurrentCulture;
+        var pattern = culture.DateTimeFormat.MonthDayPattern.Replace("MMMM", "MMM", StringComparison.Ordinal);
+        var date = since.ToLocalTime().ToString(pattern, culture);
+        var count = updates.ToString("N0", culture);
+        List<(string Label, string Value)> lines = [];
+        void Add(string label, int value) { if (value > 0) lines.Add((label, value.ToString("N0", culture))); }
+        Add("Updates pinged", updates);
+        Add("Agent runs started", runs);
+        Add("Kept quiet", quiet);
+        Add("Tracked PRs merged", merged);
+        lines.Add(("Price paid", "$0.00"));
+        return new($"{count} updates pinged since {date}.\nOnly when it was your turn. 🎯", lines,
+            "PullPing is free, open source and made by one person. Tip the human behind the ping?",
+            "I only ask after your pull request is merged or approved —\nat most 3× a year for a tip.");
+    }
 
     internal void Report(FeedbackKind kind)
     {
@@ -111,6 +180,9 @@ internal sealed class KitParts : IDisposable
     public void Dispose()
     {
         quarter.Stop();
+        CancelCard();
+        facts.Unsettled -= CancelCard;
+        if (store.Cards == facts) store.Cards = null;
         if (begun) Cards.Close();
         Guide.Dispose();
         updateWindow.Dispose();

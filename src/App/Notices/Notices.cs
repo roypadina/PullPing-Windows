@@ -8,6 +8,7 @@ internal sealed class Notices : NotificationPanels
 {
     private readonly Func<ScreenPlace> screen;
     private readonly Func<bool> busy;
+    private readonly Action? makeWay;
     /// <summary>The one on screen, and the one a preview set aside.</summary>
     private readonly Dictionary<PanelModel, (NoticeWindow Window, NoticeView View)> windows = [];
     /// <summary>Runs while one waits for the end of a full screen.</summary>
@@ -16,9 +17,9 @@ internal sealed class Notices : NotificationPanels
 
     /// <param name="screen">Where it stands; tests give their own.</param>
     /// <param name="busy">A full screen program or a presentation runs.</param>
-    internal Notices(Func<ScreenPlace>? screen = null, Func<bool>? busy = null)
+    internal Notices(Func<ScreenPlace>? screen = null, Func<bool>? busy = null, Action? makeWay = null)
     {
-        (this.screen, this.busy) = (screen ?? Screens.OfPointer, busy ?? IsFullScreen);
+        (this.screen, this.busy, this.makeWay) = (screen ?? Screens.OfPointer, busy ?? IsFullScreen, makeWay);
         waiting.Tick += (_, _) => LookAgain();
     }
 
@@ -66,6 +67,7 @@ internal sealed class Notices : NotificationPanels
     /// <summary>Comes with every piece of news, so it also shows a pop-up that waited behind a full screen.</summary>
     protected override void Announce(string text)
     {
+        if (!IsPreviewShowing && Window?.IsVisible == true) makeWay?.Invoke();
         Reveal(news: true);
         _ = Say(text);
     }
@@ -80,6 +82,7 @@ internal sealed class Notices : NotificationPanels
         if (!IsPreviewShowing && busy()) { waiting.Start(); return; }
         if (!news && !StaysUp(Current!)) return;
         waiting.Stop();
+        if (!IsPreviewShowing) makeWay?.Invoke();
         window.Appear();
     }
 
