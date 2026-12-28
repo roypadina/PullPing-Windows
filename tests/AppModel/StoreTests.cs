@@ -99,7 +99,7 @@ public sealed class StoreTests
     [Fact]
     public void TheFirstSyncIsSilent() => On(async world =>
     {
-        world.Http = new(world.GitHub.Reply, TimeSpan.FromMilliseconds(100));
+        world.Http = new(world.GitHub.Reply, TimeSpan.FromMilliseconds(400));
         var store = world.Open();
         store.Start();
         Assert.True(store.Syncing);

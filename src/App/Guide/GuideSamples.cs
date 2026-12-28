@@ -39,7 +39,9 @@ internal static class GuideSamples
     internal static FrameworkElement Accounts()
     {
         var page = (PDPane)AccountsPage.Make(Sample(), owner: null);
-        var group = (PDGroup)((PDStack)page.Content).Children[0];
+        var groups = (PDStack)page.Content;
+        var group = (PDGroup)groups.Children[0];
+        groups.Children.Clear();
         return Fit(Frame(group.Margin(10, 10, 10, 10), 468));
     }
 
