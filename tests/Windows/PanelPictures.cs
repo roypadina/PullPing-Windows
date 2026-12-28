@@ -198,13 +198,13 @@ public sealed class PanelPictures
         if (!OperatingSystem.IsWindows()) return;
         await WpfHost.Run(() =>
         {
-            WpfHost.Save("tray-menu", () => MenuPreview(PanelMenu.Tray(Fixtures.SampleStore(at: Now))), 350, 490);
+            WpfHost.Save("tray-menu", () => MenuPreview(PanelMenu.Tray(Fixtures.SampleStore(at: Now))), 350, 525);
             WpfHost.Save("tray-paused", () =>
             {
                 var store = Fixtures.SampleStore(at: Now);
                 store.Settings = store.Settings with { PausedUntil = Now.Plus(3600) };
                 return MenuPreview(PanelMenu.Tray(store));
-            }, 350, 520);
+            }, 350, 555);
             WpfHost.Save("tray-pause-options", () =>
             {
                 var store = Fixtures.SampleStore(at: Now);

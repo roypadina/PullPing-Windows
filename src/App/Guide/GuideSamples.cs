@@ -52,7 +52,7 @@ internal static class GuideSamples
     internal static FrameworkElement NeedsMe()
     {
         var store = Sample();
-        return Fit(Frame(Rows(store, PanelList.Rows(store), take: 3).Margin(8, 7, 8, 7), 472));
+        return Fit(Frame(Rows(store, PanelList.Rows(store), take: 3, whole: true).Margin(8, 7, 8, 7), 440));
     }
 
     internal static FrameworkElement Notification() =>
@@ -92,7 +92,7 @@ internal static class GuideSamples
     {
         var store = Sample();
         var all = SidebarGroup.All(store).First(group => group.Scope.IsAll);
-        var side = new SideBar("Accounts and Lists", _ => { }) { Width = 196, Padding = new Thickness(5, 4, 5, 4), VerticalScrollBarVisibility = ScrollBarVisibility.Hidden };
+        var side = new SideBar("Accounts and Lists", _ => { }) { Width = 178, Padding = new Thickness(5, 4, 5, 4), VerticalScrollBarVisibility = ScrollBarVisibility.Hidden };
         side.Set([new(all.Scope.Key, all.Title, [.. all.Rows.Select(row =>
             new SideBar.Item(row.Item.Id, row.Title, MainLook.Glyph(row.Glyph), row.Needs, row.IsNew))], CanFold: false)]);
         side.Selected = store.ListSelection.Id;
@@ -100,11 +100,14 @@ internal static class GuideSamples
             foreach (var button in group.Children.OfType<Button>())
                 (button.MinHeight, button.Padding) = (24, new Thickness(5, 1, 5, 1));
 
-        var rows = Rows(store, MainList.Rows(store, MainList.Sections(store, "")), take: 2, main: true, width: 274);
+        var rows = Rows(store, MainList.Rows(store, MainList.Sections(store, "")), take: 2, main: true, width: 304);
         var title = PDWindowBar.Plain("Pull Requests");
         title.Height = 31;
         title.SetResourceReference(Border.BackgroundProperty, PDColor.Hero);
-        return Fit(Frame(V(0, title, H(0, side, rows.Margin(8, 6, 8, 6)))));
+        var window = Frame(V(0, title, H(0, side, rows.Margin(8, 6, 8, 6))));
+        // Its sidebar has the colours of the page behind it.
+        window.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 12, ShadowDepth = 3, Direction = 270, Opacity = 0.3 };
+        return Fit(window);
     }
 
     internal static FrameworkElement Reminder()
@@ -194,7 +197,7 @@ internal static class GuideSamples
     }
 
     private static PDStack Rows(Store store, IEnumerable<RowSection> sections, int take, bool main = false,
-        double width = double.NaN)
+        double width = double.NaN, bool whole = false)
     {
         var stack = V(4);
         var cards = new PanelCards(store, () => { });
@@ -206,7 +209,7 @@ internal static class GuideSamples
                 stack.Children.Add(Text($"{section.Title}  {section.Rows.Count}", PDFont.BodyStrong).Margin(3, 0, 0, 0));
             foreach (var row in rows)
                 stack.Children.Add(main ? MainRows.Item(store, Compact(row), selected: false, open: false, details: null)
-                    : cards.Card(Compact(row), selected: false, open: false, firstStep: null));
+                    : cards.Card(whole ? row with { Dismiss = null, Owner = null, News = null } : Compact(row), selected: false, open: false, firstStep: null));
             take -= rows.Length;
         }
         stack.Width = width;
@@ -239,7 +242,7 @@ internal static class GuideSamples
     private static NotificationContent NoticeContent(Store store, string id, bool agent = false)
     {
         var pr = store.Tracked.Prs[id];
-        var model = new PanelModel(pr, pr.Events, true, null, agent ? store.HandlerActions(pr, pr.Events[^1], null) : [])
+        var model = new PanelModel(pr, pr.Events, true, agent ? null : $"@{store.AccountOf(pr.AccountID)?.Login}", agent ? store.HandlerActions(pr, pr.Events[^1], null) : [])
         {
             Me = store.AccountOf(pr.AccountID)?.Login,
         };

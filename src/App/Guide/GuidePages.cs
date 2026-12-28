@@ -24,7 +24,7 @@ internal static class GuidePages
         new()
         {
             Id = "needs-me", Introduced = "0.18.0", Title = "Needs Me shows whose turn it is",
-            Text = "Needs Me lists what waits on you: reviews asked of you, your pull requests to fix or merge, mentions, assignments, and issues waiting for your reply. A dot marks what’s new. Dismiss takes one off until something new happens.",
+            Text = "Needs Me lists what waits on you: reviews asked of you, your pull requests to fix or merge, mentions, assignments, and issues waiting for your reply. A dot marks what you haven’t opened. Dismiss takes one off until something new happens.",
             Picture = "Needs Me with a review request, a pull request with changes requested and one ready to merge.",
             Art = GuideSamples.NeedsMe,
         },

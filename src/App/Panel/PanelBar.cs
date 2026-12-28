@@ -107,7 +107,9 @@ internal static class PanelBar
         var all = strip.OnlyNew
             ? new PDButton(NewsStrip.ShowAll, () => store.ShowPanelNews(false), NewsStrip.BackTip, PDButtonKind.Plain, small: true).Color(Control.ForegroundProperty, PDColor.Accent)
             : null;
-        return Fill(Said(strip.Title, PDFont.SmallStrong, PDColor.Ink), left: PartLook.Dot().Margin(0, 0, 6),
+        var dot = PartLook.Dot().Margin(0, 0, 6);
+        dot.VerticalAlignment = VerticalAlignment.Center;
+        return Fill(Said(strip.Title, PDFont.SmallStrong, PDColor.Ink), left: dot,
             right: H(8, read, all)).Margin(0, 5, 0, 0);
     });
 

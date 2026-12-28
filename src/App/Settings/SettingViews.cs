@@ -180,9 +180,14 @@ internal sealed class SettingsRows<T> : ItemsControl where T : notnull
             if (at >= 0) rows.Move(at, i);
             else rows.Insert(i, next[i]);
         }
+        for (var i = 0; i < rows.Count; i++)
+            if (ItemContainerGenerator.ContainerFromIndex(i) is ContentControl { Content: Border face }) face.BorderThickness = Line(i);
         MaxHeight = next.Count > 60 ? 420 : double.PositiveInfinity;
         Visibility = next.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
+
+    /// <summary>Between rows only: one under the last would run past the group's round corners.</summary>
+    private static Thickness Line(int row) => new(0, row == 0 ? 0 : 1, 0, 0);
 
     protected override DependencyObject GetContainerForItemOverride() =>
         new ContentControl { Focusable = false, HorizontalContentAlignment = HorizontalAlignment.Stretch };
@@ -190,7 +195,7 @@ internal sealed class SettingsRows<T> : ItemsControl where T : notnull
     protected override void PrepareContainerForItemOverride(DependencyObject element, object item)
     {
         var host = (ContentControl)element;
-        host.Content = new Border { Child = make((T)item), BorderThickness = new Thickness(0, 0, 0, 1) }
+        host.Content = new Border { Child = make((T)item), BorderThickness = Line(rows.IndexOf((T)item)) }
             .Color(Border.BorderBrushProperty, PDColor.Stroke);
     }
 
