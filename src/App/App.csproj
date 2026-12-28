@@ -9,6 +9,8 @@
     <AssemblyName>PullPingApp</AssemblyName>
     <RootNamespace>PullPing.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- The shared kit stores its own small file by reflection. The app's data never is. -->
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
     <ApplicationIcon>Resources/PullPing.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>

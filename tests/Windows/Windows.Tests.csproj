@@ -6,6 +6,7 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>PullPing.Windows.Tests</AssemblyName>
     <RootNamespace>PullPing.Tests</RootNamespace>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>  <!-- as in src/App -->
     <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
   </PropertyGroup>
   <ItemGroup>
