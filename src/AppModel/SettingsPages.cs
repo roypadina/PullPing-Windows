@@ -266,7 +266,7 @@ internal static class AutomationsText
 {
     internal const string Help = "An automation starts an agent in a terminal when a matching pull request event arrives. Ask puts a Run button on the notification and in the pull request's menu; Run automatically starts it at once.";
     /// <summary>The Mac's text with this PC's terminals.</summary>
-    internal const string FocusHelp = "Automatic runs: Open Without Showing starts the session without bringing its window forward, where the terminal can: the default terminal and Windows Terminal open minimized, and a custom command opens as its line says. Buttons you click open and show; the notification's eye button and the menus' Open Without Showing open without showing.";
+    internal const string FocusHelp = "Automatic runs: Open Without Showing starts the session without bringing its window forward, where the terminal can: the default terminal opens minimized, Windows Terminal always shows its window, and a custom command opens as its line says. Buttons you click open and show; the notification's eye button and the menus' Open Without Showing open without showing.";
     internal const string SetupTitle = "Easiest: let your agent set this up.", SetupText = "Copy the prompt, paste it into Claude Code or Codex, and it walks you through every option below.";
     internal const string SetupButton = "Copy Setup Prompt", SetupDone = "Copied", SetupTip = "Copies the text of pullping setup prompt";
     internal static readonly ValueList<(OpenFocus Value, string Words)> Focuses = RawValue.All<OpenFocus>().Select(x => (x, x.Title)).ToValueList();

@@ -259,8 +259,8 @@ internal static class AgentSetup
 
         Then ask: "When a rule starts an agent on its own, should its session come to the front, or open without showing
         (its app does not come forward)? (default: open without showing)". Buttons the user clicks always show, unless they click
-        Open Without Showing; a custom command opens as its line says. The default terminal and
-        Windows Terminal open minimized, without taking the focus.
+        Open Without Showing; a custom command opens as its line says. The default terminal can open without
+        taking the focus. Windows Terminal opens in front.
 
         ```powershell
         pullping automations focus keep      # open without showing (default)

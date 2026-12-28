@@ -106,8 +106,8 @@ Settings. What's New starts with the second Windows version.
 
 The Mac launchers are unavailable. On Windows, choose the default terminal,
 Windows Terminal or a custom command. **Open Without Showing** opens the default
-terminal or Windows Terminal (1.18 or newer) minimized. A custom command controls
-how its own window opens.
+terminal minimized. Windows Terminal always shows its window, and a custom command
+controls how its own window opens.
 
 ## Privacy
 
