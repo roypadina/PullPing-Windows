@@ -19,3 +19,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - The filter and account menus say where there are new items.
+- A team's review request is told once when only one of your two accounts is in the team.

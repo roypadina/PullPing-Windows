@@ -498,6 +498,52 @@ public sealed class PullWatchTests : IDisposable
         Assert.Equal(NeedReason.ToReview, Attention.NeedReasonOf(pr));
     }
 
+    // Both accounts are part of it, and only erin is in the team that was asked. Told once; dana's polls neither end the request nor read it again.
+    [Fact]
+    public async Task TestATeamRequestOfOneAccountIsToldOnce()
+    {
+        box.Settings = box.Settings with { TrackPullRequests = false };
+        // dana is outside the organization and sees no team.
+        void Change(double minutes, bool team = true, bool asked = true)
+        {
+            foreach (var server in new[] { github, erins })
+            {
+                server.Prs["PR_1"] = new FakeGitHub.PR(UpdatedAt: At(minutes),
+                    Node: PrNode("PR_1", number: 1, author: "alice", updatedAt: At(minutes), teams: server == erins && team ? ["core"] : []));
+                server.Involved = ["PR_1"];
+            }
+            erins.Requested = asked ? ["PR_1"] : [];
+        }
+        static IEnumerable<string> Told(PollReport report) => report.Events.Where(x => x.Kind == EventKind.ReviewRequested).Select(x => x.Summary);
+        Change(-60, team: false, asked: false);
+        _ = await Both(0);
+        Change(1);
+        Assert.Equal(["via team core"], Told(await Both(3)));
+        var reads = Refreshed().Length + Refreshed(erins).Length;
+        foreach (var minutes in new[] { 6, 9, 12 }) Assert.Empty(Told(await Both(minutes)));
+        Assert.Equal(reads, Refreshed().Length + Refreshed(erins).Length);  // nothing changed, nothing is read
+        foreach (var minutes in new[] { 15, 18, 21 })  // somebody pushes: whoever reads it first
+        {
+            Change(minutes - 1);
+            Assert.Empty(Told(await Both(minutes)));
+            var pr = Assert.IsType<TrackedPR>(store.State.Prs.Find("PR_1"));
+            Assert.Contains(Role.TeamReviewRequested, pr.Roles);
+            Assert.Equal(erin.Id, pr.AccountID);
+            Assert.Equal(["core"], pr.RequestedTeams);
+        }
+        Change(23, team: false, asked: false);  // the team reviewed it
+        _ = await Both(24);
+        Assert.DoesNotContain(Role.TeamReviewRequested, store.State.Prs.Find("PR_1")!.Roles);
+        Change(26);
+        Assert.Equal(["via team core"], Told(await Both(27)));  // asked again
+        // erin's account is switched off: nobody says any more that the request stands.
+        clock.Now = At(30);
+        _ = await poller.PollAll(accounts: [account, erin with { Enabled = false }], reason: PollReason.Timer);
+        var alone = Assert.IsType<TrackedPR>(store.State.Prs.Find("PR_1"));
+        Assert.Equal(account.Id, alone.AccountID);
+        Assert.DoesNotContain(Role.TeamReviewRequested, alone.Roles);
+    }
+
     // Both accounts see it through the list only: one reads and announces it; when that account is off, the other goes on.
     [Fact]
     public async Task TestOneAccountReadsAListOnlyPullRequest()

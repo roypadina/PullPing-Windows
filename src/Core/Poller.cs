@@ -271,6 +271,8 @@ internal sealed class Poller : Actor
             // Keep the account with a role, or the one that is still checking the list.
             bool Held(TrackedPR old, TrackedState state) => old.IsPullRequest && old.AccountID != account.Id &&
                 ViaList(old.Id) && (!old.IsListOnly || Polled(old.AccountID, state));
+            // My team was asked, and that is the team of another account that still looks: this one's search says nothing about it.
+            bool AskedElsewhere(TrackedPR old, TrackedState state) => old.AccountID != account.Id && old.Roles.Contains(Role.TeamReviewRequested) && Polled(old.AccountID, state);
             bool TakesOver(TrackedPR old, TrackedState state) => old.IsListOnly && old.AccountID != account.Id && !Held(old, state);
 
             // A busy watched repository might have dozens of pending checks. Only wait for results somebody asked for.
@@ -292,7 +294,7 @@ internal sealed class Poller : Actor
                 return old.UpdatedAt != stamp.UpdatedAt || old.State != stamp.State ||
                     (old.State == PRState.Open && old.Ci == CIState.Pending && WaitsForCI(old)) ||
                     (old.IsListOnly && stamp.InPulls) || TakesOver(old, before) ||
-                    (stamp.InRequested != old.Roles.Contains(Role.TeamReviewRequested) && !old.Roles.Contains(Role.ReviewRequested)) ||
+                    (stamp.InRequested != old.Roles.Contains(Role.TeamReviewRequested) && !old.Roles.Contains(Role.ReviewRequested) && !AskedElsewhere(old, before)) ||
                     (old.State == PRState.Open && old.Roles.Contains(Role.Author) && old.MergeState == "UNKNOWN") ||
                     (old.State == PRState.Open && !old.IsIssue && (old.AutoMerge is null || old.BaseRef is null)) ||
                     (old.State == PRState.Open && !old.IsIssue && old.Ci == CIState.Failure && old.CreatedAt is null) ||
@@ -348,7 +350,8 @@ internal sealed class Poller : Actor
                     var (pr, news) = EventEngine.Diff(previous is null ? entry : null, snapshot, found.Login, account.Id,
                         stamp?.InRequested ?? false, stamp?.InReviewed ?? false, now: t,
                         watchedSince: watchedSince is { } opened && opened < lastPoll ? lastPoll : watchedSince,
-                        ownLogins: ownLogins, ignoreBots: s.IgnoreBots, foundByList: list);
+                        ownLogins: ownLogins, ignoreBots: s.IgnoreBots, foundByList: list,
+                        askedElsewhere: entry is not null && AskedElsewhere(entry, state));
                     if (previous is not null)
                     {
                         pr = pr.KeepChoices(previous);
