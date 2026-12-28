@@ -6,7 +6,7 @@ PullPing for Windows is a second engine in C# (`src/Core`), the app's own logic 
 - One C# file per Swift file, same name, same order inside, same names in C# case (`needReason` -> `NeedReason`). A later Swift diff then shows where the C# change goes. A Swift enum used as a namespace becomes a static class. Everything is `internal`.
 - Port behaviour, not syntax. Keep the comments that say why. No features, options or abstractions that Swift does not have.
 - `Core`, `AppModel` and `Cli` build and are tested on macOS too. Windows parts sit behind `OperatingSystem.IsWindows()`.
-- No packages. No reflection (JSON by hand, see below).
+- No packages. No reflection (JSON by hand, see below). The one exception is `src/App`: the shared kit in `external/PadinaDesignSystem` stores its own small file by reflection. The app's data never is.
 - `Store` (AppModel) is what Swift's `@MainActor` class is: used on one thread only, the one with the app's `SynchronizationContext`. After an `await` it is back there. Slow work goes to `Task.Run` and touches no state. Never `ConfigureAwait(false)`, `.Result` or `.Wait()`. Its checks against starting twice rest on this.
 - Swift actors (`Poller`): `Actor` in `Actor.cs`. Between two awaits nothing else runs, so add no await that Swift does not have.
 

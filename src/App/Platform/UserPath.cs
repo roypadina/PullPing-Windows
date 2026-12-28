@@ -15,6 +15,9 @@ internal static class UserPath
     internal static string? Tools => AgentSetup.BundledPlugin() is { } market && System.IO.Path.Combine(market, "plugin", "bin") is var bin
         && System.IO.File.Exists(System.IO.Path.Combine(bin, "pullping.exe")) ? bin : null;
 
+    internal static bool IsIn(string folder, string program) =>
+        folder.StartsWith(System.IO.Path.TrimEndingDirectorySeparator(program) + '\\', StringComparison.OrdinalIgnoreCase);
+
     /// <param name="root">Another place than the user's registry in tests.</param>
     internal static void Add(string folder, RegistryKey? root = null)
     {

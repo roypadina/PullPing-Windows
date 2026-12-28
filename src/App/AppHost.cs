@@ -78,7 +78,9 @@ internal sealed class AppHost(Application app, string first) : IWindows
         {
             // Never go on with empty data: it would be written over the file that cannot be read.
             EventLog.Error("app", "could not start", e);
-            MessageBox.Show($"PullPing could not read its data and did not change it.\n\n{e.Message}\n\nFolder: {AppHome.Folder}", Program.Name, MessageBoxButton.OK, MessageBoxImage.Error);
+            // After an update nobody waits for a box: the setup sees the exit code and brings the version before back.
+            if (Program.Outcome(first) is null)
+                MessageBox.Show($"PullPing could not read its data and did not change it.\n\n{e.Message}\n\nFolder: {AppHome.Folder}", Program.Name, MessageBoxButton.OK, MessageBoxImage.Error);
             app.Shutdown(1);
             return;
         }
@@ -118,9 +120,9 @@ internal sealed class AppHost(Application app, string first) : IWindows
         }
         if (!IsDemo) _ = parts.Begin(Program.Outcome(first), ranBefore, Program.IsSilent(first));
 
-        // A link is followed on the very first start too, in front of Welcome.
+        // A link and a command are followed on the very first start too, in front of Welcome.
         var welcomed = !Program.IsSilent(first) && WelcomeOnce();
-        if (!welcomed || Links.Parse(first) is not null) Receive(first);
+        if (!welcomed || first == Program.InstallUpdate || Links.Parse(first) is not null) Receive(first);
         foreach (var text in early) Receive(text);
         early.Clear();
     }
@@ -247,6 +249,7 @@ internal sealed class AppHost(Application app, string first) : IWindows
     public void ShowSettings(string? page = null, string? group = null)
     {
         panel?.ClosePanel();
+        kit?.MakeWay();  // a window that was only hidden does not load again
         if (settings is null)
         {
             settings = new SettingsWindow(store!, kit);
@@ -272,6 +275,7 @@ internal sealed class AppHost(Application app, string first) : IWindows
     public void ShowAbout()
     {
         panel?.ClosePanel();
+        kit?.MakeWay();
         if (about is null)
         {
             about = new AboutWindow(store!, kit!);

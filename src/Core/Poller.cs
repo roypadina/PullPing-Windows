@@ -271,8 +271,14 @@ internal sealed class Poller : Actor
             // Keep the account with a role, or the one that is still checking the list.
             bool Held(TrackedPR old, TrackedState state) => old.IsPullRequest && old.AccountID != account.Id &&
                 ViaList(old.Id) && (!old.IsListOnly || Polled(old.AccountID, state));
-            // My team was asked, and that is the team of another account that still looks: this one's search says nothing about it.
-            bool AskedElsewhere(TrackedPR old, TrackedState state) => old.AccountID != account.Id && old.Roles.Contains(Role.TeamReviewRequested) && Polled(old.AccountID, state);
+            // Another account that still looks was asked, or its team was: this one's search says nothing about that.
+            bool AskedElsewhere(TrackedPR old, TrackedState state) => old.AccountID != account.Id && Polled(old.AccountID, state) &&
+                (old.Roles.Contains(Role.TeamReviewRequested) || old.Roles.Contains(Role.ReviewRequested));
+            // Read by another account first, which cannot tell it.
+            bool AsksMe(TrackedPR old) => old.AccountID != account.Id && !old.Roles.Contains(Role.ReviewRequested) &&
+                old.Reviewers.Any(r => r.Requested && r.Login.Equals(found.Login, StringComparison.OrdinalIgnoreCase));
+            // The account that had it was switched off.
+            bool Left(TrackedPR old) => old.AccountID != account.Id && !enabled.Contains(old.AccountID);
             bool TakesOver(TrackedPR old, TrackedState state) => old.IsListOnly && old.AccountID != account.Id && !Held(old, state);
 
             // A busy watched repository might have dozens of pending checks. Only wait for results somebody asked for.
@@ -293,7 +299,7 @@ internal sealed class Poller : Actor
                 // CI and mergeability may settle without changing UpdatedAt. Older state may need fields filled once.
                 return old.UpdatedAt != stamp.UpdatedAt || old.State != stamp.State ||
                     (old.State == PRState.Open && old.Ci == CIState.Pending && WaitsForCI(old)) ||
-                    (old.IsListOnly && stamp.InPulls) || TakesOver(old, before) ||
+                    (old.IsListOnly && stamp.InPulls) || TakesOver(old, before) || Left(old) || (old.State == PRState.Open && AsksMe(old)) ||
                     (stamp.InRequested != old.Roles.Contains(Role.TeamReviewRequested) && !old.Roles.Contains(Role.ReviewRequested) && !AskedElsewhere(old, before)) ||
                     (old.State == PRState.Open && old.Roles.Contains(Role.Author) && old.MergeState == "UNKNOWN") ||
                     (old.State == PRState.Open && !old.IsIssue && (old.AutoMerge is null || old.BaseRef is null)) ||

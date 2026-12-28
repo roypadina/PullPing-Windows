@@ -27,7 +27,7 @@ public sealed class GuideTests(ITestOutputHelper output)
 
         foreach (var page in tour)
         {
-            Assert.Equal("1.0", page.Introduced);
+            Assert.True(new Version(page.Introduced) <= typeof(GuidePages).Assembly.GetName().Version, "a page newer than the app says New for ever");
             Assert.Null(page.Updated);
             Assert.Null(page.Changed);
             foreach (var words in new[] { page.Title, page.Text, page.Picture })

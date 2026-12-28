@@ -153,6 +153,8 @@ internal abstract class NotificationPanels : INotifications
     protected abstract void Return(PanelModel model);
     /// <summary>A screen reader says this; at most one per half second.</summary>
     protected abstract void Announce(string text);
+    /// <summary>A pop-up can wait, or run out, behind a full screen program: then nobody saw it.</summary>
+    protected virtual bool IsOnScreen => true;
     /// <summary>`Task.Delay`; tests give their own.</summary>
     protected virtual Task Wait(double seconds) => Task.Delay(TimeSpan.FromSeconds(seconds));
 
@@ -251,6 +253,7 @@ internal abstract class NotificationPanels : INotifications
             Redraw();
             ScheduleHide(popup.AutoHide);
             Announce(NotificationText.Announcement(model));
+            Appeared();
             return;
         }
         model = new(popup.Pr, popup.Events, popup.Alert, popup.Account, popup.Actions) { SnoozedAt = popup.SnoozedAt, Waiting = popup.Waiting, Starts = Store?.StartsLine(id) };
@@ -275,6 +278,7 @@ internal abstract class NotificationPanels : INotifications
 
     private void Place(PanelModel model, int autoHide)
     {
+        seen.Remove(model.Pr.Id);  // a new appearance
         model.Me = Store?.AccountOf(model.Pr.AccountID)?.Login;
         switch (Placement(current?.Id))
         {
@@ -298,11 +302,19 @@ internal abstract class NotificationPanels : INotifications
                 foreach (var change in pending) change();  // after the group is there, so they join it
                 break;
         }
-        if (model.Note is null)
+        Appeared();
+    }
+
+    /// <summary>For the counts: every item that is on screen now and was not before.</summary>
+    protected void Appeared()
+    {
+        if (current is not { } shown || shown.Id == PreviewID || !IsOnScreen) return;
+        foreach (var model in shown.Id == GroupID ? shown.Model.Rows : [shown.Model])
         {
+            if (model.Note is not null || seen.ContainsKey(model.Pr.Id)) continue;
             if (Store is { Persist: true } store) store.Windows.Count("popupsShown");
             var lead = Notify.Lead(model.Events, model.Pr);
-            seen[model.Pr.Id] = (Now, current?.Id == GroupID ? AlertStyle.Digest : model.Style, lead?.Reason, lead?.Event.Kind, HasOffer(model));
+            seen[model.Pr.Id] = (Now, shown.Id == GroupID ? AlertStyle.Digest : model.Style, lead?.Reason, lead?.Event.Kind, HasOffer(model));
         }
     }
 
@@ -543,6 +555,7 @@ internal abstract class NotificationPanels : INotifications
         {
             (parked, current) = (null, back);
             Return(back.Model);
+            Appeared();
             ScheduleHide(back.AutoHide);
         }
         var pending = entry.Pending.ToList();

@@ -8,7 +8,7 @@ internal static class EventEngine
     internal const int SeenCap = 300;
     internal const int EventCap = 50;
 
-    /// <param name="askedElsewhere">My team was asked for a review, and another account of mine is the one in that team.</param>
+    /// <param name="askedElsewhere">Another account of mine has the item because it, or its team, was asked for a review.</param>
     internal static (TrackedPR Pr, ValueList<PREvent> Events) Diff(TrackedPR? old, PRSnapshot snapshot, string me, Guid accountID, bool inRequestedSearch, bool inReviewedSearch, DateTimeOffset now,
         DateTimeOffset? watchedSince = null, IReadOnlySet<string>? ownLogins = null, bool ignoreBots = false, bool foundByList = false, bool askedElsewhere = false)
     {
@@ -154,8 +154,14 @@ internal static class EventEngine
                     reason, s.Url, silent: s.ViewerMayClose || Mine(s.AuthorLogin));
             }
         }
-        var wasRequested = old?.Reviewers.Any(r => r.Requested && Mine(r.Login)) == true;
+        // Another account may have read my request first. It is told when no role says so yet.
+        var wasRequested = old?.Reviewers.Any(r => r.Requested && Mine(r.Login)) == true
+            && (old.AccountID == accountID || old.Roles.Contains(Role.ReviewRequested));
         var isRequested = s.Reviewers.Any(r => r.Requested && Mine(r.Login));
+        // The other account's own request stands as long as GitHub lists it; its team's until its search says otherwise.
+        var directElsewhere = askedElsewhere && !isRequested && old?.Roles.Contains(Role.ReviewRequested) == true
+            && s.Reviewers.Any(r => r.Requested && ownLogins.Contains(r.Login.ToLowerInvariant()));
+        askedElsewhere = directElsewhere || (askedElsewhere && !isRequested && old?.Roles.Contains(Role.TeamReviewRequested) == true);
         var wasTeam = old?.Roles.Contains(Role.TeamReviewRequested) == true;
         var lastTeam = old?.Events.LastOrDefault(e => e.Kind == EventKind.ReviewRequested && e.Summary.StartsWith("via team", StringComparison.Ordinal))?.Summary;
         var nameless = wasTeam && old?.RequestedTeams.Count == 0 && lastTeam == PREvent.UnknownTeam;
@@ -164,11 +170,14 @@ internal static class EventEngine
         var teams = askedElsewhere && s.RequestedTeams.Count == 0 ? old?.RequestedTeams ?? [] : s.RequestedTeams;
         if (isRequested && !wasRequested)
             Add($"rr:{me}:{stamp}", EventKind.ReviewRequested, s.AuthorLogin, now, "", s.Url, silent: Mine(s.AuthorLogin));
-        else if (!isRequested && teamAsked)
+        else if (!isRequested && !directElsewhere && teamAsked)
         {
             // Tell a nameless request once. A lagging search can confirm a team already on the item.
+            // Two accounts can each see another secret team: one that was told while the request stood is not new.
+            bool Told(string team) => old?.RequestedTeams.Contains(team) == true ||
+                (wasTeam && ownLogins.Count > 1 && old!.Events.Any(e => e.Kind == EventKind.ReviewRequested && e.Summary == $"via team {team}"));
             var team = s.TeamsUnknown || nameless ? (wasTeam ? null : "")
-                : s.RequestedTeams.FirstOrDefault(t => old?.RequestedTeams.Contains(t) != true)
+                : s.RequestedTeams.FirstOrDefault(t => !Told(t))
                     ?? (old?.Roles.Contains(Role.TeamReviewRequested) == false ? s.RequestedTeams.FirstOrDefault() : null);
             if (team is not null)
             {
@@ -188,7 +197,7 @@ internal static class EventEngine
         // Requests and assignments follow the snapshot. Other roles accumulate.
         roles = roles.Except([Role.ReviewRequested, Role.TeamReviewRequested, Role.Assigned]);
         if (Mine(s.AuthorLogin)) roles = roles.Add(Role.Author);
-        if (isRequested) roles = roles.Add(Role.ReviewRequested);
+        if (isRequested || directElsewhere) roles = roles.Add(Role.ReviewRequested);
         else if (teamAsked) roles = roles.Add(Role.TeamReviewRequested);
         if (assigned) roles = roles.Add(Role.Assigned);
         if (inReviewedSearch || s.Reviewers.Any(r => Mine(r.Login) && r.State.Length > 0)) roles = roles.Add(Role.Reviewer);
@@ -207,8 +216,8 @@ internal static class EventEngine
 
         pr = pr with
         {
-            // With the account in the team: only its search says when the request is over.
-            AccountID = askedElsewhere && !isRequested ? pr.AccountID : accountID,
+            // With the account that was asked: only that one says when the request is over, and `MyReview` is its own.
+            AccountID = askedElsewhere ? pr.AccountID : accountID,
             IsIssue = s.IsIssue,
             IsDiscussion = s.IsDiscussion,
             Category = s.Category,
@@ -232,7 +241,7 @@ internal static class EventEngine
             Reviewers = s.Reviewers,
             RequestedTeams = teams,
             Assignees = s.Assignees,
-            MyReview = s.MyReview,
+            MyReview = askedElsewhere ? pr.MyReview : s.MyReview,
             AutoMerge = s.AutoMerge,
             UpdatedAt = s.UpdatedAt,
             ClosedAt = s.ClosedAt,

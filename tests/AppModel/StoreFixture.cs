@@ -84,6 +84,11 @@ internal sealed class FakePanels : NotificationPanels
     internal List<string> Calls { get; } = [];
     internal List<string> Said { get; } = [];
 
+    /// <summary>A full screen program hides every pop-up.</summary>
+    internal bool Hidden { get; set; }
+    internal void Uncover() { Hidden = false; Appeared(); }
+    protected override bool IsOnScreen => !Hidden;
+
     protected override void Open(PanelModel model) => Calls.Add($"open {model.Pr.Id}");
     protected override void Update(PanelModel model) => Calls.Add($"update {model.Pr.Id}");
     protected override void Shut(PanelModel model) => Calls.Add($"shut {model.Pr.Id}");

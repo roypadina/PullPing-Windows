@@ -132,7 +132,9 @@ public sealed class ClickedRunTests
         store.RunHandler(PrID, Store.HandlerMode.Handle, null);
         Assert.Equal("Starting…", Words(store));
         store.RunHandler(PrID, Store.HandlerMode.Handle, null);
+        Assert.Equal("an agent is being started", store.BusyWith);  // an update waits
         await Until(() => store.Launching.Count == 0);
+        Assert.Null(store.BusyWith);
         Assert.Equal("Agent running", Words(store));
         Assert.Single(world.Launcher.Plans);
     });

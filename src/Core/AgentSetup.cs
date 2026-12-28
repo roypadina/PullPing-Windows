@@ -66,12 +66,20 @@ internal static class AgentSetup
     }
 
     /// <summary>After an update of the app: the plugin that came from this copy gets the new version. One the user never installed, or has from another folder, stays as it is.</summary>
-    internal static ValueList<string> RenewOwnPlugin(string folder, Claude claude) => IsOwn(folder, claude) ? ChangePlugin(install: true, folder, claude) : [];
+    internal static ValueList<string> RenewOwnPlugin(string folder, Claude claude) =>
+        OnOwn(folder, claude, ["plugin", "marketplace", "update", "pullping"], ["plugin", "update", PluginID]);
 
     /// <summary>For the uninstaller: the plugin that came from this copy goes with it.</summary>
-    internal static ValueList<string> RemoveOwnPlugin(string folder, Claude claude) => IsOwn(folder, claude) ? ChangePlugin(install: false, folder, claude) : [];
+    internal static ValueList<string> RemoveOwnPlugin(string folder, Claude claude) =>
+        OnOwn(folder, claude, ["plugin", "uninstall", PluginID], ["plugin", "marketplace", "remove", "pullping"]);
 
-    private static bool IsOwn(string folder, Claude claude) => Market(claude) is { } market && SameFolder(Json.AsText(market["path"]), folder) && IsInstalled(claude);
+    /// <summary>Nothing here points Claude to another folder, and there are only four calls: the uninstaller waits for them.</summary>
+    private static ValueList<string> OnOwn(string folder, Claude claude, params IReadOnlyList<string>[] commands)
+    {
+        if (!IsInstalled(claude) || Market(claude) is not { } market || !SameFolder(Json.AsText(market["path"]), folder)) return [];
+        foreach (var command in commands) Ask(claude, command);
+        return commands.Select(Line).ToValueList();
+    }
 
     private static JsonObject? Market(Claude claude) => List(claude, ["plugin", "marketplace", "list"]).FirstOrDefault(item => Json.AsText(item["name"]) == "pullping");
     private static bool IsInstalled(Claude claude) => List(claude, ["plugin", "list"]).Any(item => Json.AsText(item["id"]) == PluginID && Json.AsText(item["scope"]) == "user");

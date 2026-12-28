@@ -148,6 +148,10 @@ public sealed class AgentSetupTests
             Assert.Empty(Removed(market, installed));
         }
         Assert.Throws<AutomationCLI.Failure>(() => AgentSetup.RenewOwnPlugin(own, _ => (127, "not found")));
+        // The uninstaller waits a minute in all, ten seconds for each call.
+        var calls = 0;
+        AgentSetup.RemoveOwnPlugin(own, x => { calls++; return Claude(own, true).Item1(x); });
+        Assert.Equal(4, calls);
     }
 
     [Fact]

@@ -38,9 +38,11 @@ internal static class CleanUp
         Attempt("links", () => LinkHandler.Unregister(exe));
         Attempt("PATH", () =>
         {
-            if (UserPath.Tools is not { } tools) return;
+            // The folder this copy added, also when the command in it is gone. Another copy's stays.
+            var kept = KitParts.Kept();
+            if ((UserPath.Tools ?? kept.Text(KitParts.PathKey)) is not { } tools || !UserPath.IsIn(tools, Path.GetDirectoryName(AppHome.Resolved(exe))!)) return;
             UserPath.Remove(tools);
-            KitParts.Kept().Remove(KitParts.PathKey);  // a new install adds it again
+            kept.Remove(KitParts.PathKey);  // a new install adds it again
         });
         return left;
     }

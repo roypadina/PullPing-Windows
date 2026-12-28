@@ -68,20 +68,20 @@ internal static class GuideSamples
             Preview("Capsule · a choice", PopupCase.Fix, AlertStyle.Capsule));
         var cases = RawValue.All<PopupCase>().Select(one => StyleSetting(one.Label, SettingsChoices.PopupStyles,
             store.Settings.AlertStyleFor(one)));
-        var settings = V(4, Frame(V(1, [.. cases]).Margin(5, 4, 5, 4), 306),
-            Frame(StyleSetting(SettingsChoices.GroupLabel, SettingsChoices.Groups, store.Settings.GroupRows).Margin(5, 3, 5, 3), 306));
+        var settings = V(4, Frame(V(1, [.. cases]).Margin(8, 4, 8, 4), 390),
+            Frame(StyleSetting(SettingsChoices.GroupLabel, SettingsChoices.Groups, store.Settings.GroupRows).Margin(8, 3, 8, 3), 390));
         return Fit(H(8, previews, settings));
 
         FrameworkElement Preview(string caption, PopupCase one, AlertStyle style) =>
-            V(0, Text(caption, PDFont.SmallStrong).Margin(2, 0, 0, 0), StyleCard(one, style, now));
+            V(0, Text(caption, PDFont.SmallStrong with { Size = 12 }).Margin(2, 0, 0, 0), StyleCard(one, style, now));
 
         FrameworkElement StyleSetting<T>(string name, IEnumerable<(T Value, string Words)> choices, T selected)
         {
             var picker = SettingViews.PickerBox(store, name, choices, () => selected, _ => { });
             var combo = (ComboBox)((ContentControl)picker).Content;
-            (combo.Height, combo.FontSize, combo.MinWidth) = (23, 11, 104);
+            (combo.Height, combo.FontSize, combo.MinWidth) = (24, 12, 112);
             var preview = SettingViews.Button("Preview", () => { }, name);
-            (preview.Height, preview.Padding, preview.FontSize) = (23, new Thickness(6, 1, 6, 1), 11);
+            (preview.Height, preview.Padding, preview.FontSize) = (24, new Thickness(6, 1, 6, 1), 12);
             preview.Label("Preview");
             var label = Said(name, PDFont.BodyStrong with { Size = 12 }, wrap: true);
             return Fill(label, right: H(4, picker, preview).Margin(4, 0, 0));
@@ -225,19 +225,15 @@ internal static class GuideSamples
             VerticalAlignment = VerticalAlignment.Top,
         };
 
-    private static NoticeCard StyleCard(PopupCase one, AlertStyle style, DateTimeOffset now)
+    /// <summary>The whole sample card, small: the picture is about its shape.</summary>
+    private static Viewbox StyleCard(PopupCase one, AlertStyle style, DateTimeOffset now)
     {
-        var sample = NotificationText.Content(Fixtures.Sample(one, now), PanelCommands.None, now);
-        var content = new NoticeLook(PDLook.AppIcon, null).Of(sample) with
+        var content = new NoticeLook(PDLook.AppIcon, null).Of(NotificationText.Content(Fixtures.Sample(one, now), PanelCommands.None, now));
+        var card = new NoticeCard(content, NoticeLook.StyleOf(style), () => { }, onPin: _ => { })
         {
-            Headline = sample.State, Title = null, Who = null, Code = null, Quote = null, Next = null,
-            Pills = [], Primary = null, Actions = [],
+            Margin = new Thickness(-NoticeFrame.Inset + 4, -NoticeFrame.Inset + 2, -NoticeFrame.Inset + 4, -NoticeFrame.Inset + 8),
         };
-        // Put the three card faces close together by using some of the transparent shadow room.
-        var card = new NoticeCard(content, NoticeLook.StyleOf(style), () => { }, onPin: _ => { }, compact: true);
-        ((NoticeFrame)card.Child).Width = 220;
-        card.Margin = new Thickness(-21, -NoticeFrame.Inset, -21, -NoticeFrame.Inset);
-        return card;
+        return new Viewbox { Child = card, Width = 185 };
     }
 
     private static NotificationContent NoticeContent(Store store, string id, bool agent = false)

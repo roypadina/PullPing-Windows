@@ -26,6 +26,8 @@ internal sealed class Notices : NotificationPanels
     /// <summary>Of what is on screen now, or waits to be.</summary>
     internal NoticeWindow? Window => Current is { } model && windows.TryGetValue(model, out var one) ? one.Window : null;
 
+    protected override bool IsOnScreen => Window?.IsVisible == true;
+
     protected override void Open(PanelModel model)
     {
         var view = new NoticeView(Content(model), model.Style, model.Pinned, model.RowsAlwaysOpen,
@@ -89,6 +91,7 @@ internal sealed class Notices : NotificationPanels
     internal void LookAgain()
     {
         Reveal(news: false);
+        Appeared();
         if (Window is null) waiting.Stop();
         else if (Window.IsVisible) _ = Say(NotificationText.Announcement(Current!));
     }

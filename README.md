@@ -23,8 +23,10 @@ If the new version fails to start, setup restores the previous version.
 To remove PullPing, go to **Windows Settings → Apps → Installed apps → PullPing → Uninstall**.
 The uninstaller removes the program, `pullping` from your user PATH, the Start
 menu shortcut, the `pullping://` link handler, the start-at-sign-in entry and the
-Claude Code plugin installed from this copy. It asks whether to delete the data
-saved on this PC, including settings, accounts, tokens, rules and history.
+Claude Code plugin installed from this copy. If Claude Code does not answer, the plugin
+stays: remove it with `claude plugin uninstall pullping@pullping`. The uninstaller asks
+whether to delete the data saved on this PC, including settings, accounts, tokens, rules
+and history.
 
 ## What it does
 

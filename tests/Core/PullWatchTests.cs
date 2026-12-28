@@ -544,6 +544,100 @@ public sealed class PullWatchTests : IDisposable
         Assert.DoesNotContain(Role.TeamReviewRequested, alone.Roles);
     }
 
+    /// <summary>PR_1 as both servers have it after a change, each with the teams its account may see.</summary>
+    private void Asked(double minutes, string[]? direct = null, string[]? danas = null, string[]? erinsTeams = null, bool danaFinds = false, bool erinFinds = false, string? danasReview = null)
+    {
+        foreach (var (server, teams, finds) in new[] { (github, danas, danaFinds), (erins, erinsTeams, erinFinds) })
+        {
+            var node = PrNode("PR_1", number: 1, author: "alice", updatedAt: At(minutes), requested: direct, teams: teams);
+            if (server == github && danasReview is not null)
+                node = node.Replace("\"latestReviews\"", $$"""
+                    "viewerLatestReview": { "fullDatabaseId": "7", "author": { "login": "dana" }, "state": "{{danasReview}}", "submittedAt": "{{Iso(At(minutes))}}", "commit": { "oid": "aaa1111" } }, "latestReviews"
+                    """, StringComparison.Ordinal);
+            server.Prs["PR_1"] = new FakeGitHub.PR(UpdatedAt: At(minutes), Node: node);
+            server.Involved = ["PR_1"];
+            server.Requested = finds ? ["PR_1"] : [];
+        }
+    }
+    private static IEnumerable<string> Requests(PollReport report) => report.Events.Where(x => x.Kind == EventKind.ReviewRequested).Select(x => x.Summary);
+
+    // dana's team was asked, then erin by name. dana's poll reads it first: erin is told all the same, once, and keeps the request.
+    [Fact]
+    public async Task TestADirectRequestIsNotLostBehindATeamOfTheOtherAccount()
+    {
+        box.Settings = box.Settings with { TrackPullRequests = false };
+        Asked(-60);
+        _ = await Both(0);
+        Asked(1, danas: ["core"], danaFinds: true);
+        Assert.Equal(["via team core"], Requests(await Both(3)));
+        foreach (var minutes in new[] { 5, 8, 11 })  // asked; then two pushes
+        {
+            Asked(minutes, direct: ["erin"], danas: ["core"], danaFinds: true, erinFinds: true);
+            Assert.Equal(minutes == 5 ? [""] : [], Requests(await Both(minutes + 1)));
+            var pr = store.State.Prs.Find("PR_1")!;
+            Assert.Contains(Role.ReviewRequested, pr.Roles);
+            Assert.Equal(erin.Id, pr.AccountID);
+        }
+        var reads = Refreshed().Length + Refreshed(erins).Length;
+        Assert.Empty(Requests(await Both(14)));
+        Assert.Equal(reads, Refreshed().Length + Refreshed(erins).Length);
+        Asked(15, danas: ["core"], danaFinds: true);  // erin reviewed it
+        _ = await Both(16);
+        Assert.DoesNotContain(Role.ReviewRequested, store.State.Prs.Find("PR_1")!.Roles);
+        Assert.Contains(Role.TeamReviewRequested, store.State.Prs.Find("PR_1")!.Roles);
+    }
+
+    // Each account sees another secret team. Whoever reads a push first, no team is told twice.
+    [Fact]
+    public async Task TestTwoSecretTeamsAreToldOnceEach()
+    {
+        box.Settings = box.Settings with { TrackPullRequests = false };
+        Asked(-60);
+        _ = await Both(0);
+        List<string> told = [];
+        foreach (var minutes in new[] { 1, 4, 7, 10, 13 })
+        {
+            Asked(minutes, danas: ["core"], erinsTeams: ["ops"], danaFinds: true, erinFinds: true);
+            clock.Now = At(minutes + 1);
+            told.AddRange(Requests(await poller.PollAll(accounts: minutes % 2 == 0 ? [account, erin] : [erin, account], reason: PollReason.Timer)));
+        }
+        Assert.Equal(["via team core", "via team ops"], told.Order());
+    }
+
+    // erin's team was asked, dana reviewed it before: erin's item never carries dana's review.
+    [Fact]
+    public async Task TestTheOwnersReviewStaysTheOwners()
+    {
+        box.Settings = box.Settings with { TrackPullRequests = false };
+        Asked(-60);
+        _ = await Both(0);
+        foreach (var minutes in new[] { 1, 4, 7 })
+        {
+            Asked(minutes, erinsTeams: ["core"], erinFinds: true, danasReview: "CHANGES_REQUESTED");
+            _ = await Both(minutes + 1);
+        }
+        var pr = store.State.Prs.Find("PR_1")!;
+        Assert.Equal(erin.Id, pr.AccountID);
+        Assert.Null(pr.MyReview);
+    }
+
+    // Both are in the team. The account that has the item is switched off: the other one takes it, and is not told again.
+    [Fact]
+    public async Task TestAnItemOfAnAccountThatIsOffMovesToTheOther()
+    {
+        box.Settings = box.Settings with { TrackPullRequests = false };
+        Asked(-60);
+        _ = await Both(0);
+        Asked(1, danas: ["core"], erinsTeams: ["core"], danaFinds: true, erinFinds: true);
+        Assert.Equal(["via team core"], Requests(await Both(3)));
+        var (owner, other) = store.State.Prs.Find("PR_1")!.AccountID == account.Id ? (account, erin) : (erin, account);
+        clock.Now = At(6);
+        Assert.Empty(Requests(await poller.PollAll(accounts: [owner with { Enabled = false }, other], reason: PollReason.Timer)));
+        var pr = store.State.Prs.Find("PR_1")!;
+        Assert.Equal(other.Id, pr.AccountID);
+        Assert.Contains(Role.TeamReviewRequested, pr.Roles);
+    }
+
     // Both accounts see it through the list only: one reads and announces it; when that account is off, the other goes on.
     [Fact]
     public async Task TestOneAccountReadsAListOnlyPullRequest()

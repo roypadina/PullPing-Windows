@@ -279,7 +279,7 @@ internal sealed partial class Store
     internal string? BusyWith =>
         posting > 0 ? "a draft is being posted"
         : backgroundJobs.Count > 0 ? "an agent is working in the background"
-        : AutomationFile.Runs.Any(x => x.IsStarting && Clock.Now.Since(x.At) is >= 0 and < Delivery.StartLimit) ? "an agent is being started"
+        : opening > 0 || AutomationFile.Runs.Any(x => x.IsStarting && Clock.Now.Since(x.At) is >= 0 and < Delivery.StartLimit) ? "an agent is being started"
         : SettingUpPlugin ? "the Claude Code plugin is being set up"
         : Editing.Drafts.Count > 0 ? "a rule has changes that are not saved"
         : null;

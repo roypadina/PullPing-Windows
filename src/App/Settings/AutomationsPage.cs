@@ -72,13 +72,11 @@ internal sealed class AutomationSettings
             .Named("Installing the plugin").ShowWhen(false);
         string? folder = null;
         var loaded = false;
-        var working = false;
         PDButton? button = null;
         button = new PDButton("Install", async () =>
         {
-            if (working || folder is not { } plugin) return;
-            working = store.SettingUpPlugin = true;
-            Update();
+            if (store.SettingUpPlugin || folder is not { } plugin) return;
+            store.SettingUpPlugin = true;
             try
             {
                 await Task.Run(() =>
@@ -89,13 +87,13 @@ internal sealed class AutomationSettings
                 state.Text = AutomationsText.LiveInstalled;
             }
             catch (Exception error) { state.Text = error.Message; }
-            finally { working = store.SettingUpPlugin = false; Update(); }
+            finally { store.SettingUpPlugin = false; }
         }, "Install the Claude Code plugin", small: true);
         var line = new PDLine(AutomationsText.LiveTitle, control: PD.H(8, progress, button));
         var content = PD.V(0, line, state.Margin(16, 0, 16, 8));
         content.Loaded += async (_, _) =>
         {
-            if (!store.Persist || working) return;
+            if (!store.Persist || store.SettingUpPlugin) return;
             try
             {
                 var (path, count, words) = await Task.Run(() =>
@@ -112,8 +110,8 @@ internal sealed class AutomationSettings
             catch (Exception error) { state.Text = error.Message; }
             Update();
         };
-        Update();
-        return content;
+        // The app may be renewing the plugin by itself.
+        return Watch(content, () => store.SettingUpPlugin, _ => Update());
 
         void Update()
         {
@@ -121,8 +119,8 @@ internal sealed class AutomationSettings
             var tip = $"{label} the Claude Code plugin";
             button!.Label(label);
             button.Named(tip).Tip(tip);
-            button.IsEnabled = !working && folder is not null;
-            progress.ShowWhen(working);
+            button.IsEnabled = !store.SettingUpPlugin && folder is not null;
+            progress.ShowWhen(store.SettingUpPlugin);
         }
     }
 

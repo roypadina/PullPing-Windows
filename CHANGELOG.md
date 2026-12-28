@@ -24,3 +24,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - PullPing follows the link that opened it on its first start.
 - The filter and account menus say where there are new items.
 - A team's review request is told once when only one of your two accounts is in the team.
+- With two accounts, a review asked of one by name is told even when the other one's team was asked first, and the items of an account you switch off move to the other one.

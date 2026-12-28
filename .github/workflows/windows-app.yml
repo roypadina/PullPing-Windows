@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   windows:
-    uses: roypadina/PadinaDesignSystem/.github/workflows/windows-app.yml@7380e483a99f3cf9b851b7e5bf40c2f39f638fa4
+    uses: roypadina/PadinaDesignSystem/.github/workflows/windows-app.yml@9724b671ea21e1a4290dd65ac618266f8c546e31
     with:
       tests: |
         dotnet build tests/Windows/Windows.Tests.csproj -v q

@@ -958,11 +958,16 @@ internal sealed partial class Store
         if (!Change(x => GiveBack(x, key, at))) unsaved.Add(() => GiveBack(key, at));
     }
 
+    /// <summary>Windows of agents that are being opened now.</summary>
+    private int opening;
+
     /// <summary>Opens the window of an admitted run. Whatever goes wrong is its error: the run must not stay "Starting".</summary>
     private async Task<(string? Error, string Note)> Open(LaunchPlan plan)
     {
+        opening++;
         try { return await Terminals.Launch(plan); }
         catch (Exception e) { return (e.Message, ""); }
+        finally { opening--; }
     }
 
     /// <summary>`AutomationStore.Finish`. When it can't be saved the run stays "Starting", and `ConfirmStarts` asks about it.</summary>

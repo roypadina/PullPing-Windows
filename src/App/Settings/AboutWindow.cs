@@ -8,7 +8,7 @@ namespace PullPing.App;
 
 internal sealed class AboutWindow : PDWindow
 {
-    internal AboutWindow(Store store, KitParts kit) : base(AboutText.WindowTitle, Make(store, kit.Updater), 380) { }
+    internal AboutWindow(Store store, KitParts kit) : base(AboutText.WindowTitle, Make(store, kit.Updater, kit.Usage.HasEndpoint), 380) { }
 
     protected override void OnClosing(CancelEventArgs e)
     {
@@ -17,7 +17,7 @@ internal sealed class AboutWindow : PDWindow
         Hide();
     }
 
-    internal static FrameworkElement Make(Store store, Updater updater)
+    internal static FrameworkElement Make(Store store, Updater updater, bool sendsReports = true)
     {
         FrameworkElement Center(string text, PDFont font, string ink = PDColor.Ink)
         {
@@ -29,6 +29,7 @@ internal sealed class AboutWindow : PDWindow
         PDButton Button(string label, Action act, string tip, PDButtonKind kind = PDButtonKind.Quiet) => new(label, act, tip, kind, small: true);
         PDButton Link(string label, Url url, string tip, PDButtonKind kind = PDButtonKind.Quiet) => Button(label, () => store.Windows.Open(url), tip, kind);
         var windows = store.Windows;
+        var reportTip = sendsReports ? "No GitHub account needed" : "Opens the form on GitHub";
 
         return PD.V(12,
             new Image { Source = AppIcon.Picture(), Width = 96, Height = 96, HorizontalAlignment = HorizontalAlignment.Center },
@@ -41,8 +42,8 @@ internal sealed class AboutWindow : PDWindow
                 Link("Release Notes", AboutText.Releases, "Open the Releases page on GitHub"))),
             PD.Hairline(),
             PD.V(6, Center(AboutText.HelpTitle, PDFont.Title), Center(AboutText.HelpText, PDFont.Meta, PDColor.SecondaryInk)),
-            Centered(new PDFlow(8, Button("Report a Bug…", windows.ReportBug, "No GitHub account needed"),
-                Button("Request a Feature…", windows.RequestFeature, "No GitHub account needed"))),
+            Centered(new PDFlow(8, Button("Report a Bug…", windows.ReportBug, reportTip),
+                Button("Request a Feature…", windows.RequestFeature, reportTip))),
             Centered(Link("Contribute", AboutText.Contribute, "How to help, on GitHub")),
             Centered(Link(AboutText.Copyright, AboutText.License, "Read the MIT licence", PDButtonKind.Plain))).Margin(24, 24, 24, 24);
     }

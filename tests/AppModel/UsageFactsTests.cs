@@ -121,6 +121,26 @@ public sealed class UsageFactsTests
     }
 
     [Fact]
+    public void APopupNobodySawIsNotCounted()
+    {
+        using var folder = new TestFolder();
+        var panels = new FakePanels { Hidden = true };
+        var windows = new FakeWindows();
+        var store = new Store(new StateStore(null), [Fixtures.Personal], new(), StoreFiles.In(folder.Path), new() { Notifications = panels, Windows = windows });
+        panels.Store = store;
+        var model = Fixtures.Sample(PopupCase.Review, store.Now);
+        var popup = new PopupRequest(model.Pr with { AccountID = Fixtures.Personal.Id }, model.Events, true, null, 8, []);
+        panels.Show(popup);
+        panels.CloseCurrent();
+        Assert.Empty(windows.Counts);
+        panels.Show(popup);
+        panels.Uncover();  // the full screen program ended while it waited
+        panels.Uncover();
+        panels.CloseCurrent();
+        Assert.Equal(new Dictionary<string, int> { ["popupsShown"] = 1, ["popupClosed"] = 1 }, windows.Counts);
+    }
+
+    [Fact]
     public void PopupCountsOneAppearanceAndItsFirstOutcome()
     {
         using var folder = new TestFolder();
