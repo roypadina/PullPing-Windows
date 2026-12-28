@@ -73,6 +73,36 @@ public sealed class PollerTests : IDisposable
         Assert.Equal(1, Attention.Unread(store.State.Prs["PR_2"]!));
     }
 
+    [Fact]
+    public async Task TestOldNewsIsReadAfterAnUpdateAndAlertsNobody()
+    {
+        Seed();
+        var poller = MakePoller();
+        var work = new Account(login: "Dana-Work", enabled: false);
+        await Polled(poller);
+        PREvent Event(string id, EventKind kind, double minutes, string actor, bool own = false) =>
+            new(id, "PR_2", kind, actor, T0.Plus(minutes * 60), "", null, own);
+
+        store.Update(state =>
+        {
+            state.Prs = state.Prs.SetItem("PR_2", state.Prs["PR_2"] with
+            {
+                Events = [Event("rr", EventKind.ReviewRequested, 1, "bob"), Event("IC_1", EventKind.Comment, 2, "alice"),
+                    Event("IC_2", EventKind.Comment, 3, "dana-work")],
+            }).SetItem("PR_1", state.Prs["PR_1"] with
+            {
+                Events = [Event("IC_3", EventKind.Comment, 1, "alice"), Event("IC_4", EventKind.Comment, 2, "dana", own: true),
+                    Event("IC_5", EventKind.Comment, 3, "alice")],
+            });
+        });
+        int[] Unread() => [Attention.Unread(store.State.Prs["PR_1"]), Attention.Unread(store.State.Prs["PR_2"])];
+        Assert.Equal([2, 3], Unread());
+        clock.Now = T0.Plus(600);
+        var report = await poller.PollAll(accounts: [account, work], reason: PollReason.Timer);
+        Assert.Empty(report.Events);
+        Assert.Equal([1, 0], Unread());
+    }
+
     // GitHub refuses part of a refresh (a fine-grained or GitHub App token without a permission): the rest is used, no backoff.
     [Fact]
     public async Task TestMissingPermissionKeepsPartialData()

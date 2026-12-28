@@ -441,9 +441,8 @@ public sealed class AttentionTests
     }
 
     [Fact]
-    public void TestSignalBadgeSpokenAndSum()
+    public void TestSignalSpokenAndSum()
     {
-        Assert.Equal(["3 •", "3", "•", null], new[] { new Signal(Needs: 3, New: 2), new Signal(Needs: 3), new Signal(New: 2), new Signal() }.Select(x => x.Badge));
         Assert.Equal(["3 need you, 2 new", "3 need you", "2 new", ""], new[] { new Signal(Needs: 3, New: 2), new Signal(Needs: 3), new Signal(New: 2), new Signal() }.Select(x => x.Spoken));
         Assert.Equal(new Signal(Needs: 3, New: 2, NewNeeds: 1), new Signal(Needs: 1, New: 2, NewNeeds: 1) + new Signal(Needs: 2, New: 0));
     }

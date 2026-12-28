@@ -177,6 +177,7 @@ internal sealed class Poller : Actor
             results = results.SetItem(id, result);
             events.AddRange(result.Events);
         }
+        State.MarkMine(ownLogins);
         return report with { Results = results, Events = events.ToValueList(), FinishedAt = Clock.Now };
     });
 

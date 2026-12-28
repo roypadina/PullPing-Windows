@@ -36,9 +36,8 @@ internal static class PanelMenu
             title.MaxWidth = 300;
             title.Tip(line.Tip.Length == 0 ? original : line.Tip);
             var count = line.Count == 0 ? null : PD.Text(line.Count.ToString(), PDFont.Meta, PDColor.Accent);
-            var dot = line.IsNew ? Parts.PartLook.Dot() : null;
-            item.Header = dot is null && count is null ? title : PD.Fill(title, right: PD.H(6, dot, count).Margin(6));
-            item.Named(line.IsNew ? original + ", something new" : original, line.Tip);
+            item.Header = count is null ? title : PD.Fill(title, right: count.Margin(6));
+            item.Named(original, line.Tip);
             if (line.Tip.Length > 0) item.Tip(line.Tip);
             ToolTipService.SetShowOnDisabled(item, true);
             if (line.Items is { } items) Decorate(item, items.Where(e => !e.IsLine));

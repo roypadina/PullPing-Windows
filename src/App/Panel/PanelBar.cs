@@ -1,5 +1,7 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using PadinaDesign;
 using PullPing.App.Parts;
 using static PadinaDesign.PD;
@@ -9,7 +11,7 @@ namespace PullPing.App;
 internal static class PanelBar
 {
     internal static UIElement Accounts(Store store) => new Live<AccountSnapshot>(store, () =>
-        new(store.Accounts.Count, AccountSegment.Lone(store), new Rows<AccountSegment>(store.MultiAccount ? AccountSegment.All(store) : [])),
+        new(store.Accounts.Count, AccountSegment.Lone(store), store.PanelScope, new Rows<AccountSegment>(store.MultiAccount ? AccountSegment.All(store) : [])),
         snapshot =>
         {
             if (snapshot.Count == 0) return Said(PDLook.AppName, PDFont.BodyStrong, PDColor.Accent);
@@ -20,15 +22,34 @@ internal static class PanelBar
                 Children = { new PDCapsule { Opacity = 0.65 }.Color(Border.BackgroundProperty, PDColor.Window), H(2, [.. snapshot.Segments.Select(Segment)]).Margin(2, 2, 2, 2) }
             };
             var current = snapshot.Segments.FirstOrDefault(segment => segment.Chosen);
-            const string tip = "Choose whose items to show";
+            const string tip = AccountSegment.MenuTip;
+            var elsewhere = AccountSegment.MenuStatus(snapshot.Scope, snapshot.Segments);
             PDButton menu = null!;
             menu = new PDButton("", () => PanelMenu.Below(menu, Menus.Accounts(store)), tip, PDButtonKind.Plain,
-                small: true, glyph: PDGlyph.Down).Named("Account", tip);
+                small: true, glyph: PDGlyph.Down).Named("Account", elsewhere.Length == 0 ? tip : $"{elsewhere}. {tip}");
             menu.Padding = new Thickness(0);
             menu.Content = Fill(Said(current?.Name ?? "", PDFont.BodyStrong, PDColor.Accent).Tip(current?.Tip ?? tip),
-                right: Icon(PDGlyph.Down, 10, PDColor.SecondaryInk).Margin(6));
+                right: H(3, Icon(PDGlyph.Down, 10, PDColor.SecondaryInk), elsewhere.Length == 0 ? null : PartLook.Dot()).Margin(6));
             return new AccountPicker(segments, menu).Margin(0, 0, 0, 2);
         });
+
+    internal static ToggleButton? NewsButton(int count, bool onlyNew, Action toggle)
+    {
+        if (count == 0 && !onlyNew) return null;
+        var words = $"{count} new";
+        var button = new ToggleButton
+        {
+            IsChecked = onlyNew,
+            Height = 24,
+            Padding = new Thickness(8, 0, 8, 0),
+            Content = H(4, onlyNew ? null : PartLook.Dot(), Said(words, PDFont.SmallStrong, onlyNew ? PDColor.OnAccent : PDColor.Ink)),
+        };
+        button.SetResourceReference(FrameworkElement.StyleProperty, onlyNew ? "PD.Filled" : "PD.Quiet");
+        button.Click += (_, _) => toggle();
+        AutomationProperties.SetAutomationId(button, "PanelNews");
+        return button.Tip(onlyNew ? NewsStrip.BackTip : "Show what is new, from every list")
+            .Named(words, onlyNew ? "Goes back to the list" : "Shows them, from every list");
+    }
 
     private static UIElement Segment(AccountSegment segment)
     {
@@ -78,12 +99,25 @@ internal static class PanelBar
                 right: new PDButton("Show All", () => store.PanelRepoChoice = "", PanelList.ShowAllTip, PDButtonKind.Plain, small: true)).Margin(0, 5, 0, 0);
         });
 
+    internal static UIElement News(Store store) => new Live<NewsSnapshot>(store, () => new(PanelList.News(store)), snapshot =>
+    {
+        if (snapshot.Strip is not { } strip) return Hidden();
+        var read = new PDButton(NewsStrip.Read, () => strip.MarkRead(store), strip.ReadTip, PDButtonKind.Plain, small: true)
+            { IsEnabled = strip.Ids.Count > 0 };
+        var all = strip.OnlyNew
+            ? new PDButton(NewsStrip.ShowAll, () => store.ShowPanelNews(false), NewsStrip.BackTip, PDButtonKind.Plain, small: true)
+            : null;
+        return Fill(Said(strip.Title, PDFont.SmallStrong, PDColor.Ink), left: PartLook.Dot().Margin(0, 0, 6),
+            right: H(8, read, all)).Margin(0, 5, 0, 0);
+    });
+
     private static Border Hidden() => new() { Visibility = Visibility.Collapsed };
 
-    private sealed record AccountSnapshot(int Count, string Lone, Rows<AccountSegment> Segments);
+    private sealed record AccountSnapshot(int Count, string Lone, Scope Scope, Rows<AccountSegment> Segments);
     private sealed record BannerSnapshot(Rows<AccountBanner> Items);
     private sealed record FilterSnapshot(bool Show, Rows<FilterChip> Chips);
     private sealed record RepositorySnapshot(string? Repository);
+    private sealed record NewsSnapshot(NewsStrip? Strip);
 
     /// <summary>Show the account segments when their full names fit, or the current account and a menu.</summary>
     private sealed class AccountPicker : System.Windows.Controls.Panel

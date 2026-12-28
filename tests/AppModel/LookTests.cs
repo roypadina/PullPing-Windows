@@ -151,6 +151,111 @@ public sealed class LookTests
         Assert.Equal("PR_8", ids[2]);  // the third row is the group's
     }
 
+    [Fact]
+    public void OnlyNewListsWhatTheHeaderCounts()
+    {
+        store.SnoozeItems(["PR_1"], Snooze.Hour1);
+        store.PanelRepoChoice = "octo-org/widgets";
+        store.ShowPanelNews(true);
+        Assert.Equal("", store.PanelRepoChoice);
+        Assert.DoesNotContain(FilterChip.All(store), x => x.Chosen);
+
+        foreach (var scope in new[] { Scope.All, new Scope(Fixtures.Personal.Id), new Scope(Fixtures.Work.Id) })
+        {
+            store.PanelAccount = scope.Key;
+            var expected = store.Prs.Where(pr => scope.Matches(pr) && Attention.IsNew(pr, store.Now)).ToArray();
+            var rows = PanelList.Rows(store);
+            Assert.Equal(LookSummary.Of(store, scope).New, rows.Sum(x => x.Rows.Count));
+            Assert.Equal(expected.Select(pr => pr.Id).Order(StringComparer.Ordinal), rows.SelectMany(x => x.Rows).Select(x => x.Id).Order(StringComparer.Ordinal));
+            Assert.Equal(expected.Select(Filter.Home).Distinct().Order().Select(x => x.Title), rows.Select(x => x.Title));
+            Assert.DoesNotContain(rows.SelectMany(x => x.Rows), x => x.Id is "PR_1" or "PR_6" or "PR_16");
+        }
+        store.PanelAccount = Scope.All.Key;
+        Assert.Contains(PanelList.Rows(store).Single(x => x.Title == "Closed").Rows, x => x.Id == "I_2");
+        store.PanelFilter = Filter.Reviews;
+        Assert.False(store.PanelOnlyNew);
+        Assert.Equal(Filter.Reviews, FilterChip.All(store).Single(x => x.Chosen).Filter);
+    }
+
+    [Fact]
+    public void NewItemsComeFirstInClosed()
+    {
+        store.MarkAllRead();
+        store.SetTracked(x => x.Prs = x.Prs.SetItem("I_3", Pr("I_3") with { UpdatedAt = DateTimeOffset.UnixEpoch, MarkedUnread = true }));
+        store.PanelFilter = Filter.Closed;
+        var old = Filter.Closed.Sections(store.PrsIn(Scope.All, Filter.Closed)).SelectMany(x => x.Prs).Select(x => x.Id).ToArray();
+        Assert.NotEqual("I_3", old[0]);
+        Assert.Equal(new[] { "I_3" }.Concat(old.Where(id => id != "I_3")), PanelList.Rows(store).SelectMany(x => x.Rows).Select(x => x.Id));
+    }
+
+    [Fact]
+    public void MenusSayWhereTheNewsIs()
+    {
+        TrackedPR Item(string id, Account account, bool closed, bool fresh) => new(id, account.Id, Now)
+        {
+            State = closed ? PRState.Closed : PRState.Open,
+            Roles = closed ? [] : [Role.ReviewRequested],
+            MarkedUnread = fresh,
+        };
+        var items = Enumerable.Range(1, 6).Select(n => Item($"C_{n}", Fixtures.Personal, true, true))
+            .Concat(Enumerable.Range(1, 3).Select(n => Item($"R_{n}", Fixtures.Work, false, n < 3)));
+        store.SetTracked(x => x.Prs = items.Select(pr => KeyValuePair.Create(pr.Id, pr)).ToValueMap());
+
+        var filters = Menus.Filters([Filter.Closed, Filter.Reviews, Filter.Watching], store.SignalsIn(Scope.All),
+            Filter.Closed, [], null, _ => { }, _ => { });
+        Assert.Equal(["Closed · 6 new", "Reviews · 2 new", "Watching"], filters.Select(x => x.Title));
+        Assert.Equal([0, 3, 0], filters.Select(x => x.Count));
+        Assert.Equal("More lists: Closed · 6 new, Repository", FilterChip.MoreTip(FilterChip.All(store).Where(x => x.Filter == Filter.Closed)));
+
+        store.PanelAccount = new Scope(Fixtures.Personal.Id).Key;
+        Assert.Equal(["All · 3 need you, 8 new", "Personal · 6 new", "Work · 3 need you, 2 new"], Menus.Accounts(store).Select(x => x.Title));
+        Assert.Equal("Something new in another account", AccountSegment.MenuStatus(store.PanelScope, AccountSegment.All(store)));
+    }
+
+    [Fact]
+    public void MarkAllReadsExactlyTheShownNews()
+    {
+        const string repo = "octo-org/widgets";
+        TrackedPR Item(string id, Account account, string repository = repo) => new(id, account.Id, Now)
+        {
+            State = PRState.Closed, Repo = repository, MarkedUnread = true,
+        };
+        TrackedPR[] items =
+        [
+            Item("shown", Fixtures.Personal),
+            Item("read", Fixtures.Personal) with { MarkedUnread = false },
+            Item("muted", Fixtures.Personal) with { Muted = true },
+            Item("other-repo", Fixtures.Personal, "octo-org/docs"),
+            Item("other-account", Fixtures.Work),
+            Item("open", Fixtures.Personal) with { State = PRState.Open },
+        ];
+        store.SetTracked(x => x.Prs = items.Select(pr => KeyValuePair.Create(pr.Id, pr)).ToValueMap());
+        store.PanelAccount = new Scope(Fixtures.Personal.Id).Key;
+        Assert.Null(PanelList.News(store));  // Needs Me has no strip
+        store.PanelFilter = Filter.Closed;
+        store.PanelRepoChoice = repo;
+        var strip = Assert.IsType<NewsStrip>(PanelList.News(store));
+        Assert.Equal("1 new in Closed", strip.Title);
+        Assert.Equal("Mark it as read", strip.ReadTip);
+        Assert.Equal(["shown"], strip.Ids);
+        strip.MarkRead(store);
+        Assert.NotNull(Pr("shown").LastReadAt);
+        Assert.Null(Pr("read").LastReadAt);
+        Assert.True(new[] { "muted", "other-repo", "other-account", "open" }.All(id => Pr(id).MarkedUnread));
+
+        store.ShowPanelNews(true);
+        strip = Assert.IsType<NewsStrip>(PanelList.News(store));
+        Assert.Equal("Only what is new", strip.Title);
+        Assert.Equal("Mark these 2 as read", strip.ReadTip);
+        Assert.Equal(new[] { "other-repo", "open" }.ToValueSet(), strip.Ids);
+        strip.MarkRead(store);
+        Assert.False(store.PanelOnlyNew);
+        Assert.False(Pr("other-repo").MarkedUnread);
+        Assert.False(Pr("open").MarkedUnread);
+        Assert.True(Pr("muted").MarkedUnread);
+        Assert.True(Pr("other-account").MarkedUnread);
+    }
+
     /// <summary>By the key, on any keyboard layout, and not while Settings has them off.</summary>
     [Fact]
     public void LettersActOnTheSelection()

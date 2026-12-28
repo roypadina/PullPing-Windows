@@ -39,15 +39,6 @@ internal sealed record Signal(int Needs = 0, int New = 0, int NewNeeds = 0)
 {
     public static Signal operator +(Signal a, Signal b) => new(a.Needs + b.Needs, a.New + b.New, a.NewNeeds + b.NewNeeds);
 
-    /// <summary>"3 •", "3", "•"; null when both are zero. One badge string for menus, segments and tooltips.</summary>
-    internal string? Badge => (Needs > 0, New > 0) switch
-    {
-        (true, true) => $"{Needs} •",
-        (true, false) => $"{Needs}",
-        (false, true) => "•",
-        (false, false) => null,
-    };
-
     /// <summary>"3 need you, 2 new"; "" when both are zero. Accessibility text.</summary>
     internal string Spoken => string.Join(", ", new[] { Needs > 0 ? $"{Needs} need you" : null, New > 0 ? $"{New} new" : null }.OfType<string>());
 }
@@ -79,7 +70,7 @@ internal static class Attention
         if (!IsNew(pr, now)) return false;
         if (!pr.IsWatchedOnly || ReminderDue(pr)) return true;
         if (!pr.Everything) return !pr.IsListOnly;
-        return UnreadEvents(pr).Any(e => Notify.Reason(e, pr, updates) is not null);
+        return News(pr).Any(e => Notify.Reason(e, pr, updates) is not null);
     }
 
     /// <param name="counting">null = `Counted`, here and below.</param>
@@ -124,12 +115,48 @@ internal static class Attention
         };
     }
 
-    internal static int Unread(TrackedPR pr) => Math.Max(UnreadEvents(pr).Count(), pr.MarkedUnread ? 1 : 0);
+    internal static int Unread(TrackedPR pr) => Math.Max(News(pr).Count, pr.MarkedUnread ? 1 : 0);
+
+    /// <summary>
+    /// Events by others since I last read it, after my last action and without work that is over.
+    /// Reminders stay until read, and Mark as Unread keeps all unread events.
+    /// </summary>
+    internal static ValueList<PREvent> News(TrackedPR pr)
+    {
+        var unread = pr.Events.Where(e => !e.IsOwn && e.At > (pr.LastReadAt ?? Dates.DistantPast)).ToValueList();
+        if (unread.Count == 0 || pr.MarkedUnread) return unread;
+        // A mention stamped when an item's text was found is not an answer. My review counts even without its event.
+        var acted = pr.Events.Where(e => e.Mine == true && Acts.Contains(e.Kind) && !e.Id.StartsWith("body:", StringComparison.Ordinal))
+            .Select(e => e.At).Append(pr.MyReview?.SubmittedAt ?? Dates.DistantPast).Max();
+        var reviewedHead = pr.MyReview?.CommitOID == pr.HeadOID;
+        return unread.Where(e => e.Kind == EventKind.Reminder ||
+            (e.Mine != true && e.At >= acted && !(e.Kind == EventKind.NewCommits && reviewedHead) &&
+             (pr.State == PRState.Open || !WhileOpen.Contains(e.Kind)))).ToValueList();
+    }
+
+    // Actions that show I have seen what came before. A push can come from an agent or script.
+    private static readonly ValueSet<EventKind> Acts = Talk.Union([EventKind.Mentioned, EventKind.Merged, EventKind.Closed, EventKind.Reopened]);
+    private static readonly ValueSet<EventKind> WhileOpen = [EventKind.ReviewRequested, EventKind.ReviewReminder, EventKind.NewCommits,
+        EventKind.ReadyForReview, EventKind.ConvertedToDraft, EventKind.CiPassed, EventKind.CiFailed, EventKind.Conflicts, EventKind.ReadyToMerge];
+
+    /// <summary>Marks my actions across accounts. The actor on a request or assignment is the author of the item.</summary>
+    internal static void MarkMine(ref TrackedPR pr, IReadOnlySet<string> logins)
+    {
+        var events = pr.Events;
+        for (var i = 0; i < events.Count; i++)
+        {
+            var e = events[i];
+            if (e.Mine is null && e.Kind is not (EventKind.ReviewRequested or EventKind.Assigned) && logins.Contains(e.Actor.ToLowerInvariant()))
+                events = events.SetItem(i, e with { Mine = true });
+        }
+        if (events != pr.Events) pr = pr with { Events = events };
+    }
 
     internal static void MarkRead(ref TrackedPR pr, DateTimeOffset now) => pr = pr with { LastReadAt = now, MarkedUnread = false };
 
     internal static void MarkUnread(ref TrackedPR pr)
     {
+        var nothingNew = News(pr).Count == 0;
         var others = pr.Events.Where(e => !e.IsOwn);
         var mine = Mine(pr);
         var newest = others.Where(e => e.Kind is EventKind.Mentioned or EventKind.Assigned or EventKind.Reminder
@@ -139,16 +166,13 @@ internal static class Attention
         pr = pr with
         {
             MarkedUnread = true,
-            LastReadAt = newest is { } at && pr.LastReadAt >= at ? at.WholeSecond().Plus(-1) : pr.LastReadAt,
+            LastReadAt = newest is { } at && nothingNew ? at.WholeSecond().Plus(-1) : pr.LastReadAt,
         };
     }
 
     internal static bool ReminderDue(TrackedPR pr) => UnreadEvent(pr, EventKind.Reminder);
 
-    internal static bool UnreadEvent(TrackedPR pr, EventKind kind) => UnreadEvents(pr).Any(e => e.Kind == kind);
-
-    private static IEnumerable<PREvent> UnreadEvents(TrackedPR pr) =>
-        pr.Events.Where(e => !e.IsOwn && e.At > (pr.LastReadAt ?? Dates.DistantPast));
+    internal static bool UnreadEvent(TrackedPR pr, EventKind kind) => News(pr).Any(e => e.Kind == kind);
 
     internal static bool Mine(TrackedPR pr) =>
         pr.Roles.Contains(Role.Author) || (pr.IsIssue && (pr.Roles.Contains(Role.Assigned) || pr.Watched))
@@ -275,7 +299,7 @@ internal static class Attention
         if (pr.State != PRState.Open || pr.Muted || pr.Hidden) return null;
         counting ??= Counted;
         var bucket = BucketOf(pr);
-        var unread = UnreadEvents(pr).Select(e => e.Kind).ToHashSet();
+        var unread = News(pr).Select(e => e.Kind).ToHashSet();
         (NeedReason Reason, bool Applies)[] checks =
         [
             (NeedReason.ToReview, bucket == Bucket.Review),

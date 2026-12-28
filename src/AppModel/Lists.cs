@@ -72,10 +72,16 @@ internal sealed record AccountBanner(Guid Id, string Text)
 
 /// <summary>One account in the panel's header: "Work 3" and a dot when something is new, or a warning.</summary>
 /// <param name="Problem">Its status in words; "" = none.</param>
-internal sealed record AccountSegment(string Name, int Needs, bool IsNew, string Problem, bool Chosen, string Tip, string Spoken, Act Choose)
+internal sealed record AccountSegment(string Name, Scope Scope, Signal Signal, string Problem, bool Chosen, string Tip, string Spoken, Act Choose)
 {
     /// <summary>"Work 3".</summary>
-    internal string Title => Needs > 0 ? $"{Name} {Needs}" : Name;
+    internal string Title => Signal.Needs > 0 ? $"{Name} {Signal.Needs}" : Name;
+    internal string MenuTitle => Signal.Spoken.Length == 0 ? Name : $"{Name} · {Signal.Spoken}";
+    internal bool IsNew => Signal.New > 0;
+
+    internal const string MenuTip = "Choose whose items to show", Elsewhere = "Something new in another account";
+    internal static string MenuStatus(Scope scope, IEnumerable<AccountSegment> segments) =>
+        !scope.IsAll && segments.Any(x => !x.Chosen && !x.Scope.IsAll && x.IsNew) ? Elsewhere : "";
     /// <summary>With one account there is no choice: the header shows this.</summary>
     internal static string Lone(Store store) => store.Accounts.Count == 0 ? "PullPing" : $"PullPing · {store.Accounts[0].DisplayName}";
 
@@ -86,7 +92,7 @@ internal sealed record AccountSegment(string Name, int Needs, bool IsNew, string
         {
             var signal = store.SignalOf(scope);
             var problem = scope.Account is { } id && store.ErrorAccounts.Any(x => x.Id == id) ? store.Statuses.Find(id)?.Word ?? "" : "";
-            return new(name, signal.Needs, signal.New > 0, problem, scope == chosen, string.Join(". ", new[] { scope.IsAll ? "Show all accounts" : $"Show {name} only", problem, signal.Spoken }.Where(x => x.Length > 0)),
+            return new(name, scope, signal, problem, scope == chosen, string.Join(". ", new[] { scope.IsAll ? "Show all accounts" : $"Show {name} only", problem, signal.Spoken }.Where(x => x.Length > 0)),
                 string.Join(", ", new[] { name, problem, signal.Spoken }.Where(x => x.Length > 0)), new($"scope|{scope.Key}", () => store.PanelAccount = scope.Key));
         }
         return [.. store.Settings.InboxLayout == InboxLayout.Unified ? new[] { One("All", Scope.All) } : [], .. store.Accounts.Select(x => One(x.DisplayName, new(x.Id)))];
@@ -95,8 +101,9 @@ internal sealed record AccountSegment(string Name, int Needs, bool IsNew, string
 
 /// <summary>A filter chip: "7 Need Me".</summary>
 /// <param name="Count">null while the first load runs: "0" would read as "found nothing".</param>
-internal sealed record FilterChip(Filter Filter, string Words, int? Count, bool Chosen, bool IsNew, string Tip, string Spoken)
+internal sealed record FilterChip(Filter Filter, string Words, int? Count, bool Chosen, int New, string Tip, string Spoken)
 {
+    internal bool IsNew => New > 0;
     /// <summary>In order, only the ones that are tracked. The chosen one is always shown; the rest that do not fit the line go behind More (`Menus.Filters`). At most `Most` on the line.</summary>
     internal static ValueList<FilterChip> All(Store store)
     {
@@ -106,13 +113,13 @@ internal sealed record FilterChip(Filter Filter, string Words, int? Count, bool 
         return Shown(store).Select(x =>
         {
             var (count, signal) = (store.PrsIn(scope, x).Count, x.SignalOf(map));
-            return new FilterChip(x, LookText.ChipWords(x, count), count == 0 && loading ? null : count, x == store.PanelFilter, signal.New > 0, $"Show {x.Title}{(signal.Spoken.Length == 0 ? "" : $": {signal.Spoken}")}",
+            return new FilterChip(x, LookText.ChipWords(x, count), count == 0 && loading ? null : count, x == store.PanelFilter && !store.PanelOnlyNew, signal.New, $"Show {x.Title}{(signal.Spoken.Length == 0 ? "" : $": {signal.Spoken}")}",
                 string.Join(", ", new[] { x.Title, $"{count} {(count == 1 ? "item" : "items")}", signal.Spoken }.Where(y => y.Length > 0)));
         }).ToValueList();
     }
     internal const int Most = 5;
     internal static ValueList<Filter> Shown(Store store) => RawValue.All<Filter>().RemoveAll(x => (x == Filter.Issues && !store.Settings.TrackIssues) || (x == Filter.Discussions && !store.Settings.TrackDiscussions));
-    internal static string MoreTip(IEnumerable<FilterChip> hidden) => "More lists: " + string.Join(", ", hidden.Select(x => x.Filter.Title).Append("Repository"));
+    internal static string MoreTip(IEnumerable<FilterChip> hidden) => "More lists: " + string.Join(", ", hidden.Select(x => Menus.FilterTitle(x.Filter, x.New)).Append("Repository"));
 }
 
 /// <summary>A titled part of a list, ready to draw. (`ListSection` is the same with the items themselves.)</summary>
@@ -123,6 +130,18 @@ internal sealed record RowSection(string Title, ValueList<RowContent> Rows, bool
     internal string Heading => $"{Title} ({Rows.Count})";
 }
 
+internal sealed record NewsStrip(string Title, ValueSet<string> Ids, bool OnlyNew)
+{
+    internal const string Read = "Mark All as Read", ShowAll = "Show All", BackTip = "Back to the list";
+    internal string ReadTip => Ids.Count == 1 ? "Mark it as read" : $"Mark these {Ids.Count} as read";
+
+    internal void MarkRead(Store store)
+    {
+        store.MarkRead(Ids);
+        store.ShowPanelNews(false);
+    }
+}
+
 /// <summary>The panel's list. Selection, open rows and folds are the screen's.</summary>
 internal static class PanelList
 {
@@ -131,22 +150,42 @@ internal static class PanelList
     internal static bool StartsOpen(IReadOnlyList<RowSection> sections) => sections.Sum(x => x.Rows.Count) <= FewItems;
 
     /// <summary>The filter's sections, of the chosen repository or all; Needs Me adds what waits on others and what I reviewed, folded.</summary>
-    internal static ValueList<ListSection> Sections(Store store, Scope scope, Filter filter, string? repo)
+    internal static ValueList<ListSection> Sections(Store store, Scope scope, Filter filter, string? repo, bool onlyNew = false)
     {
+        bool IsNew(TrackedPR pr) => Attention.IsNew(pr, store.Now);
+        if (onlyNew)
+        {
+            var items = store.Prs.Where(pr => scope.Matches(pr) && IsNew(pr)).ToLookup(Filter.Home);
+            return RawValue.All<Filter>().Where(items.Contains).Select(x => new ListSection(x.Title, items[x].ToValueList())).ToValueList();
+        }
         var main = filter.Sections(store.PrsIn(scope, filter, repo));
+        if (filter is Filter.Closed or Filter.Watching)
+            return main.Select(section => section with { Prs = section.Prs.OrderByDescending(IsNew).ToValueList() }).ToValueList();
         if (filter != Filter.NeedsMe) return main;
         var listed = main.SelectMany(x => x.Prs).Select(x => x.Id).ToHashSet();  // one that waits and has news for me is above already: never twice, the arrows walk by id
         ListSection Rest(Filter from, string title) => new(title, (from.Sections(store.PrsIn(scope, from, repo)).FirstOrDefault(x => x.Title == title)?.Prs ?? []).RemoveAll(x => listed.Contains(x.Id)), true);
         return [.. main, .. new[] { Rest(Filter.MyPRs, "Waiting on Others"), Rest(Filter.Reviews, "Reviewed") }.Where(x => x.Prs.Count > 0)];
     }
 
+    private static ValueList<ListSection> Sections(Store store) =>
+        Sections(store, store.PanelScope, store.PanelFilter, store.ActiveRepo(store.PanelRepoChoice, store.PanelScope), store.PanelOnlyNew);
+
+    internal static NewsStrip? News(Store store)
+    {
+        var onlyNew = store.PanelOnlyNew;
+        if (!onlyNew && store.PanelFilter == Filter.NeedsMe) return null;
+        var ids = Sections(store).SelectMany(x => x.Prs).Where(pr => Attention.IsNew(pr, store.Now)).Select(pr => pr.Id).ToValueSet();
+        if (!onlyNew && ids.Count == 0) return null;
+        return new(onlyNew ? "Only what is new" : $"{ids.Count} new in {store.PanelFilter.Title}", ids, onlyNew);
+    }
+
     internal static ValueList<RowSection> Rows(Store store)
     {
         var (scope, filter, now) = (store.PanelScope, store.PanelFilter, store.Now);
-        var sections = Sections(store, scope, filter, store.ActiveRepo(store.PanelRepoChoice, scope));
+        var sections = Sections(store);
         var counting = store.Settings.BadgeReasons;
         var count = sections.Where(x => !x.Collapsed).Sum(x => x.Prs.Count);
-        var first = filter == Filter.NeedsMe ? sections.FirstOrDefault(x => !x.Collapsed)?.Prs[0].Id : null;
+        var first = filter == Filter.NeedsMe && !store.PanelOnlyNew ? sections.FirstOrDefault(x => !x.Collapsed)?.Prs[0].Id : null;
         return sections.Select(section => new RowSection(section.Title, section.Prs.Select(pr => LookRow.Content(pr, scope.IsAll ? store.NameFor(pr) : null, counting, now) with
         {
             Size = LookRow.Size(pr, section.Collapsed ? int.MaxValue : count, counting),
@@ -160,6 +199,7 @@ internal static class PanelList
     /// <summary>Also above the groups: Needs Me is empty. null = the list has rows.</summary>
     internal static EmptyState? Empty(Store store)
     {
+        if (store.PanelOnlyNew) return null;
         var (scope, filter) = (store.PanelScope, store.PanelFilter);
         var repo = store.ActiveRepo(store.PanelRepoChoice, scope);
         var sections = Sections(store, scope, filter, repo);

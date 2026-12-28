@@ -180,18 +180,20 @@ internal static class Menus
     }
 
     /// <summary>
-    /// The panel's More chip: the number = need you, a dot = new, the words in the tooltip. Then Repository (the scope's `repos`, `repo` checked) while there is a
+    /// The panel's More chip: the number = need you, with news in the title. Then Repository (the scope's `repos`, `repo` checked) while there is a
     /// choice to make.
     /// </summary>
-    internal static ValueList<MenuEntry> Filters(IReadOnlyList<Filter> filters, IReadOnlyDictionary<Bucket, Signal> map, Filter current, IReadOnlyList<string> repos, string? repo, Action<Filter> select, Action<string> selectRepo) =>
+    internal static ValueList<MenuEntry> Filters(IReadOnlyList<Filter> filters, IReadOnlyDictionary<Bucket, Signal> map, Filter? current, IReadOnlyList<string> repos, string? repo, Action<Filter> select, Action<string> selectRepo) =>
     [
         .. filters.Select(x =>
         {
             var signal = x.SignalOf(map);
-            return new MenuEntry(x.Title, new($"filter|{x}", () => select(x))) { Glyph = x.Glyph, Checked = x == current, Count = signal.Needs, IsNew = signal.New > 0, Tip = signal.Spoken };
+            return new MenuEntry(FilterTitle(x, signal.New), new($"filter|{x}", () => select(x))) { Glyph = x.Glyph, Checked = x == current, Count = signal.Needs, Tip = signal.Spoken };
         }),
         .. repos.Count > 1 || repo is not null ? new[] { MenuEntry.Line, new MenuEntry("Repository") { Glyph = Glyphs.Folder, Items = Repositories(repos, repo, selectRepo) } } : [],
     ];
+
+    internal static string FilterTitle(Filter filter, int news) => news > 0 ? $"{filter.Title} · {news} new" : filter.Title;
 
     /// <summary>All Repositories, then each; "" = all. Also the main window's Repository button.</summary>
     internal static ValueList<MenuEntry> Repositories(IReadOnlyList<string> repos, string? repo, Action<string> select) =>
@@ -202,7 +204,7 @@ internal static class Menus
 
     /// <summary>The panel's accounts when their names do not fit beside each other.</summary>
     internal static ValueList<MenuEntry> Accounts(Store store) =>
-        AccountSegment.All(store).Select(x => new MenuEntry(x.Name, x.Choose) { Checked = x.Chosen, Count = x.Needs, IsNew = x.IsNew, Tip = x.Tip }).ToValueList();
+        AccountSegment.All(store).Select(x => new MenuEntry(x.MenuTitle, x.Choose) { Checked = x.Chosen, Tip = x.Tip }).ToValueList();
 
     /// <summary>Open With's right-click menu: the keyboard's way to put the rows in order.</summary>
     internal static ValueList<MenuEntry> Target(Store store, int index)

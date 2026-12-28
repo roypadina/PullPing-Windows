@@ -11,6 +11,31 @@ public sealed class VectorTests : IDisposable
     public void Dispose() => folder.Dispose();
 
     [Fact]
+    public void TestAttention() => Vector.Each("attention", one =>
+    {
+        var input = Json.Object(one.Input);
+        var item = TrackedPR.FromJson(input["item"]);
+        var now = input.Need("now", Json.IsoDate);
+        Attention.MarkMine(ref item, Json.Texts(input["logins"]).ToValueSet());
+
+        JsonObject Answer(TrackedPR pr) => new()
+        {
+            ["new"] = Json.Array(Attention.News(pr).Select(e => e.Id)),
+            ["dot"] = Attention.Unread(pr) > 0,
+            ["counts"] = Attention.IsNew(pr, now),
+            ["needs"] = Attention.NeedReasonOf(pr)?.Raw(),
+        };
+
+        var unread = item;
+        Attention.MarkUnread(ref unread);
+        Assert.True(Attention.Unread(unread) > 0);
+        var read = item;
+        Attention.MarkRead(ref read, now);
+        Assert.Equal(0, Attention.Unread(read));
+        Check(one.Expected, Json.Object(("is", Answer(item)), ("unread", Answer(unread)), ("readMark", unread.LastReadAt?.Iso())));
+    });
+
+    [Fact]
     public void TestCodecState() => Codec("codec-state", (_, text) => Encoding.UTF8.GetString(StateStore.Encode(StateStore.Decode(text))), _ => "keys and sets");
 
     [Fact]

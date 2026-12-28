@@ -43,8 +43,6 @@ internal sealed record MenuEntry(string Title, Act? Run = null)
     internal string Glyph { get; init; } = "";
     /// <summary>The number at the right: how many need me. 0 = none.</summary>
     internal int Count { get; init; }
-    /// <summary>A dot: something new in it.</summary>
-    internal bool IsNew { get; init; }
     internal string Tip { get; init; } = "";
     internal ValueList<MenuEntry>? Items { get; init; }
 

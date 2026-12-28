@@ -114,8 +114,31 @@ internal sealed partial class Store : IChanges
     internal string RepoChoice { get; set => Put(ref field, value); } = "";
     internal string PanelRepoChoice { get; set => Put(ref field, value); } = "";
 
+    /// <summary>The current panel's news view, cleared when it closes.</summary>
+    internal bool PanelOnlyNew { get; private set => Put(ref field, value); }
+
+    internal void ShowPanelNews(bool show)
+    {
+        if (show) PanelRepoChoice = "";
+        PanelOnlyNew = show;
+    }
+
+    internal void ChoosePanelRepo(string repo)
+    {
+        ShowPanelNews(false);
+        PanelRepoChoice = repo;
+    }
+
     /// <summary>The panel's last filter and account (`Scope.Key`; read `PanelScope`), remembered.</summary>
-    internal Filter PanelFilter { get; set { if (Put(ref field, value)) Keep(DefaultsKey.PanelFilter, value.Raw()); } }
+    internal Filter PanelFilter
+    {
+        get;
+        set
+        {
+            ShowPanelNews(false);
+            if (Put(ref field, value)) Keep(DefaultsKey.PanelFilter, value.Raw());
+        }
+    }
     internal string PanelAccount { get; set { if (Put(ref field, value)) Keep(DefaultsKey.PanelAccount, value); } } = "";
     /// <summary>The settings page that was open last.</summary>
     internal string SettingsPage { get; set { if (Put(ref field, value)) Keep(DefaultsKey.SettingsTab, value); } } = SettingsPages.Accounts;

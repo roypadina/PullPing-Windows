@@ -44,8 +44,8 @@ internal sealed class PanelFilters : System.Windows.Controls.Panel
             {
                 var scope = store.PanelScope;
                 var repo = store.ActiveRepo(store.PanelRepoChoice, scope);
-                PanelMenu.Below(button, Menus.Filters(FilterChip.Shown(store), store.SignalsIn(scope), store.PanelFilter,
-                    store.ReposIn(scope), repo, choose, value => store.PanelRepoChoice = value));
+                PanelMenu.Below(button, Menus.Filters(FilterChip.Shown(store), store.SignalsIn(scope), store.PanelOnlyNew ? null : store.PanelFilter,
+                    store.ReposIn(scope), repo, choose, store.ChoosePanelRepo));
             }, PanelList.MoreTip, chevron: true, isNew: fresh);
             AutomationProperties.SetAutomationId(button, "MoreFilters");
             return button;
@@ -83,8 +83,7 @@ internal sealed class PanelFilters : System.Windows.Controls.Panel
         var button = hidden.Any(chip => chip.IsNew) ? moreWithNews : more;
         var oldFocus = Keyboard.FocusedElement as PDChip;
         var tip = FilterChip.MoreTip(hidden);
-        var news = string.Join(", ", hidden.Where(chip => chip.IsNew).Select(chip => chip.Filter.Title));
-        button.Tip(tip).Named("More filters", news.Length == 0 ? tip : $"New activity in {news}. {tip}");
+        button.Tip(tip).Named("More filters", tip);  // "Closed · 6 new" is in it
         var visible = shown.Select(i => chips[i]).Append(button).ToArray();
         foreach (PDChip child in Children) child.Visibility = visible.Contains(child) ? Visibility.Visible : Visibility.Hidden;
 

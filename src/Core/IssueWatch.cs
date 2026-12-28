@@ -87,4 +87,26 @@ internal static class IssueWatch
             }
         });
     }
+
+    /// <summary>Marks my actions from this check and from older state.</summary>
+    internal static void MarkMine(this StateStore store, IReadOnlySet<string> logins)
+    {
+        if (logins.Count == 0) return;
+        var marked = store.State.Prs.Values.Where(old =>
+        {
+            var pr = old;
+            Attention.MarkMine(ref pr, logins);
+            return pr != old;
+        }).Select(pr => pr.Id).ToArray();
+        if (marked.Length == 0) return;
+        store.Update(state =>
+        {
+            foreach (var id in marked)
+            {
+                if (state.Prs.Find(id) is not { } pr) continue;
+                Attention.MarkMine(ref pr, logins);
+                state.Prs = state.Prs.SetItem(id, pr);
+            }
+        });
+    }
 }

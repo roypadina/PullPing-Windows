@@ -480,6 +480,8 @@ internal sealed record PREvent(string Id, string PrID, EventKind Kind, string Ac
     internal bool? Bot { get; init; }
     /// <summary>true = by a bot, where `IgnoreBots` does not silence it (a push, a merge, a label): quiet on what I only watch. null otherwise.</summary>
     internal bool? App { get; init; }
+    /// <summary>True for actions from any of my accounts. Used for news, while IsOwn still governs alerts.</summary>
+    internal bool? Mine { get; init; }
     /// <summary>
     /// The body as plain text, at most 400 characters (`PopupText.Excerpt`; a mention's paragraph naming me first): the pop-up's quote.
     /// null for events without text, and on events from before 0.11.0 (the pop-up then shows `Summary`).
@@ -494,12 +496,13 @@ internal sealed record PREvent(string Id, string PrID, EventKind Kind, string Ac
         return new(o.Need("id", Json.Text), o.Need("prID", Json.Text), o.Need("kind", Json.Word<EventKind>), o.Need("actor", Json.Text), o.Need("at", Json.IsoDate),
             o.Need("summary", Json.Text), o.Read("url", Json.Url), o.Need("isOwn", Json.Flag))
         {
-            Seeded = o.Read("seeded", Json.Flag), Bot = o.Read("bot", Json.Flag), App = o.Read("app", Json.Flag), Excerpt = o.Read("excerpt", Json.Text), Path = o.Read("path", Json.Text),
+            Seeded = o.Read("seeded", Json.Flag), Bot = o.Read("bot", Json.Flag), App = o.Read("app", Json.Flag), Mine = o.Read("mine", Json.Flag),
+            Excerpt = o.Read("excerpt", Json.Text), Path = o.Read("path", Json.Text),
         };
     }
 
     internal JsonObject ToJson() => Json.Object(("id", Id), ("prID", PrID), ("kind", Kind.Raw()), ("actor", Actor), ("at", At.Iso()), ("summary", Summary), ("url", Url?.Text),
-        ("isOwn", IsOwn), ("seeded", Seeded), ("bot", Bot), ("app", App), ("excerpt", Excerpt), ("path", Path));
+        ("isOwn", IsOwn), ("seeded", Seeded), ("bot", Bot), ("app", App), ("mine", Mine), ("excerpt", Excerpt), ("path", Path));
 }
 
 /// <summary>

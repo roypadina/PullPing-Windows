@@ -9,4 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Click **N new** to see new items from every list and mark them as read. New items come first in Closed and Watching.
 - First version of PullPing for Windows, a tray app for GitHub activity, reminders and agent automations.
+
+### Changed
+
+- Old requests and updates on closed pull requests and activity you have already answered now count as read.
+
+### Fixed
+
+- The filter and account menus say where there are new items.

@@ -58,7 +58,7 @@ internal sealed class StatusPanelView : Border
             return new Border();
         }) { Visibility = Visibility.Collapsed };
         var controls = V(0, PanelBar.Banners(store, this.close), PanelBar.Filters(store, ChooseFilter),
-            PanelBar.Repository(store), new Live<EmptySnapshot>(store, () => new(PanelList.Empty(store)), snapshot => Empty(snapshot.State)))
+            PanelBar.Repository(store), PanelBar.News(store), new Live<EmptySnapshot>(store, () => new(PanelList.Empty(store)), snapshot => Empty(snapshot.State)))
             .Margin(12, 7, 12, 0);
         var body = new PanelBody(controls, list);
         KeyboardNavigation.SetTabNavigation(body, KeyboardNavigationMode.Local);
@@ -74,6 +74,7 @@ internal sealed class StatusPanelView : Border
         Child = layout;
         if (initiallyOpen is { Count: > 0 }) list.SetSelection(initiallyOpen.Take(1));
         Loaded += Start;
+        Unloaded += (_, _) => store.ShowPanelNews(false);
     }
 
     private void Start(object sender, RoutedEventArgs e)
@@ -86,10 +87,16 @@ internal sealed class StatusPanelView : Border
         });
     }
 
-    private Live<LookSummary> Header(bool compact)
+    private Live<HeaderSnapshot> Header(bool compact)
     {
-        var live = new Live<LookSummary>(store, () => LookSummary.Of(store, store.PanelScope), summary =>
+        var live = new Live<HeaderSnapshot>(store, () => new(LookSummary.Of(store, store.PanelScope), store.PanelOnlyNew), snapshot =>
         {
+            var summary = snapshot.Summary;
+            var news = PanelBar.NewsButton(summary.New, snapshot.OnlyNew, () =>
+            {
+                store.ShowPanelNews(!store.PanelOnlyNew);
+                list.Focus();
+            });
             var counts = summary.Counts.Select(c => new PDCount((PDRole)c.Role, c.Count, c.Words)).ToArray();
             void Refresh() { if (!store.Syncing) store.Refresh(); }
             IReadOnlyList<PDMenuEntry?> Menu() => PanelMenu.Entries(PanelMenu.Tray(store));
@@ -98,7 +105,12 @@ internal sealed class StatusPanelView : Border
                 var full = new PDHeader(summary.Headline, counts, summary.Status, summary.Problem, Refresh, LookSummary.RefreshTip, Menu, summary.Breakdown) { MinHeight = 118 };
                 // The library writes the app's name over the headline; here the accounts stand there.
                 if (LiveFocus.Descendants(full).OfType<TextBlock>().FirstOrDefault(words => words.Text == PDLook.AppName) is { Parent: PDStack over })
-                    over.Swap(0, PanelBar.Accounts(store));
+                {
+                    if (news is not null) news.Margin = new Thickness(8, 0, 0, 0);
+                    var accounts = Fill(PanelBar.Accounts(store), right: news);
+                    accounts.HorizontalAlignment = HorizontalAlignment.Left;
+                    over.Swap(0, accounts);
+                }
                 return full;
             }
             var more = PDMenu.Button(Menu, PanelList.MoreTip, PDButtonKind.OnHero).Named("More", PanelList.MoreTip);
@@ -106,7 +118,7 @@ internal sealed class StatusPanelView : Border
                 PDButton.OnlyIcon(summary.Problem ? PDGlyph.Warning : PDGlyph.Refresh, LookSummary.RefreshTip, Refresh, PDButtonKind.OnHero)
                     .Named(summary.Status, LookSummary.RefreshTip);
             var header = Fill(Text(summary.Headline, PDFont.Headline).Heading(1).Tip(summary.Breakdown).Margin(10, 0, 8),
-                left: new PDRing(counts, 32) { VerticalAlignment = VerticalAlignment.Center }, right: H(0, refresh, more)).Margin(14, 0, 12);
+                left: new PDRing(counts, 32) { VerticalAlignment = VerticalAlignment.Center }, right: H(0, news, refresh, more)).Margin(14, 0, 12);
             header.Height = 48;
             return header;
         });
@@ -115,13 +127,14 @@ internal sealed class StatusPanelView : Border
         return live;
     }
 
-    private ListSnapshot ReadList() => new(new(store.PanelScope, store.PanelFilter, store.ActiveRepo(store.PanelRepoChoice, store.PanelScope)),
+    private ListSnapshot ReadList() => new(new(store.PanelScope, store.PanelFilter, store.ActiveRepo(store.PanelRepoChoice, store.PanelScope), store.PanelOnlyNew),
         new Rows<RowSection>(PanelList.Rows(store)));
 
     private void UpdateList(ListSnapshot snapshot)
     {
         var reset = current?.Choice != snapshot.Choice;
-        var top = current is { } previous && previous.Choice.Filter != snapshot.Choice.Filter;
+        var top = current is { } previous &&
+            (previous.Choice.Filter != snapshot.Choice.Filter || previous.Choice.OnlyNew != snapshot.Choice.OnlyNew);
         if (reset) startsOpen = null;
         current = snapshot;
         var sections = snapshot.Sections;
@@ -305,7 +318,8 @@ internal sealed class StatusPanelView : Border
         return state.Loading ? MainLook.Empty(state).Margin(16, 32, 16, 32) : MainLook.Empty(state, PDButtonKind.Filled);
     }
 
-    private sealed record Choice(Scope Scope, Filter Filter, string? Repository);
+    private sealed record Choice(Scope Scope, Filter Filter, string? Repository, bool OnlyNew);
+    private sealed record HeaderSnapshot(LookSummary Summary, bool OnlyNew);
     private sealed record ListSnapshot(Choice Choice, Rows<RowSection> Sections);
     private sealed record EmptySnapshot(EmptyState? State);
     private sealed record FooterSnapshot(JustDismissed? Notice);

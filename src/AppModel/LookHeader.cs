@@ -3,7 +3,7 @@ namespace PullPing;
 /// <summary>What the header says, for one account or all.</summary>
 /// <param name="Counts">Open items by whose turn it is, in the ring's order; only the ones that exist.</param>
 /// <param name="Breakdown">"2 to review · 1 ready to merge": the reasons in full, the ring's tooltip.</param>
-/// <param name="Status">"2 min ago · 11 new"; "" without an account.</param>
+/// <param name="Status">"2 min ago"; "" without an account.</param>
 /// <param name="Problem">The status is a problem: in the fix colour, with the offline sign.</param>
 internal sealed record LookSummary(ValueList<LookCount> Counts, string Headline, string Breakdown, int New, string Status, bool Problem)
 {
@@ -31,7 +31,7 @@ internal sealed record LookSummary(ValueList<LookCount> Counts, string Headline,
         var (status, problem) = store.Accounts.Count == 0 ? ("", false)
             : store.Syncing ? ("Refreshing…", store.Offline)
             : store.Offline ? (age is null ? "Offline" : $"Offline · from {age}", true)
-            : ((age ?? "Not updated yet") + (fresh > 0 ? $" · {fresh} new" : ""), false);
+            : (age ?? "Not updated yet", false);
         return new(counts, LookText.Headline(counts.Where(x => x.Role.NeedsYou).Sum(x => x.Count), open.Count, store.Accounts.Count > 0, store.FirstSync.Any(scope.Covers), failed),
             Attention.Breakdown(store.PrsIn(scope, Filter.NeedsMe), counting), fresh, status, problem);
     }

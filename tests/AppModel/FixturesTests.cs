@@ -41,7 +41,8 @@ public sealed class FixturesTests
         var summary = LookSummary.Of(store, store.PanelScope);
         Assert.Equal("7 of 12 need you", summary.Headline);
         Assert.Equal("1 to fix · 5 your turn · 1 ready", summary.Legend);
-        Assert.Equal("2 min ago · 7 new", summary.Status);
+        Assert.Equal("2 min ago", summary.Status);
+        Assert.Equal(7, summary.New);
 
         var chips = FilterChip.All(store);
         Assert.Equal(["7 Need Me", "5 Mine", "2 Reviews", "3 Issues"], chips.Take(4).Select(x => $"{x.Count} {x.Words}"));
@@ -86,9 +87,10 @@ public sealed class FixturesTests
         Assert.Contains(Menus.Tray(store), x => x.Title == $"Paused until {Ages.Time(Now.Plus(3600))}");
         var map = store.SignalsIn(Scope.All);
         var filters = Menus.Filters(RawValue.All<Filter>(), map, Filter.Reviews, ["octo-org/widgets"], null, _ => { }, _ => { });
-        Assert.Equal(RawValue.All<Filter>().Select(x => x.Title), filters.Select(x => x.Title));  // one repository: no Repository submenu
+        Assert.Equal(["Needs Me · 8 new", "My Pull Requests · 2 new", "Reviews · 2 new", "Issues · 2 new", "Discussions · 2 new",
+            "Watching · 2 new", "Closed · 1 new", "Muted & Dismissed"], filters.Select(x => x.Title));  // one repository: no Repository submenu
         Assert.Equal(RawValue.All<Filter>().Select(x => x.SignalOf(map).Needs), filters.Select(x => x.Count));
-        Assert.Equal("Reviews", filters.Single(x => x.Checked).Title);
+        Assert.Equal("Reviews · 2 new", filters.Single(x => x.Checked).Title);
     }
 
     [Fact]
