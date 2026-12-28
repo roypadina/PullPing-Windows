@@ -2,11 +2,29 @@
 
 PullPing is a Windows tray app that follows GitHub pull requests, issues and discussions and shows what needs your attention.
 
-No download yet. The first release is being prepared. Until then, build it yourself.
-The program is unsigned and has been tested on Windows 11 x64.
-
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![CI](https://github.com/roypadina/PullPing-Windows/actions/workflows/ci.yml/badge.svg)](https://github.com/roypadina/PullPing-Windows/actions/workflows/ci.yml)
+
+## Install
+
+PullPing requires 64-bit Windows 11. The first release is being prepared.
+When it is available, get `PullPing-Setup.exe` from the [Releases page](https://github.com/roypadina/PullPing-Windows/releases)
+and run it. Setup installs for your Windows account and needs no administrator rights.
+
+The installer is unsigned for now. Windows may show “Windows protected your PC,”
+and Smart App Control may block it.
+
+## Updates and uninstall
+
+Release builds check for updates once a day by default and ask before installing.
+PullPing waits while an agent is working in the background or a draft is being posted.
+If the new version fails to start, setup restores the previous version.
+
+To remove PullPing, go to **Windows Settings → Apps → Installed apps → PullPing → Uninstall**.
+The uninstaller removes the program, `pullping` from your user PATH, the Start
+menu shortcut, the `pullping://` link handler, the start-at-sign-in entry and the
+Claude Code plugin installed from this copy. It asks whether to delete the data
+saved on this PC, including settings, accounts, tokens, rules and history.
 
 ## What it does
 
@@ -56,7 +74,7 @@ access for the review or comment. Read and Write sign-in requests `repo` and
 
 ## Command and Claude Code plugin
 
-The installer adds `pullping` to your user PATH. Open a new terminal and run
+PullPing adds `pullping` to your user PATH on its first start. Open a new terminal and run
 `pullping --help` for commands to manage rules, hooks, linked sessions and settings.
 `pullping setup guide` walks through automation setup.
 
@@ -65,33 +83,26 @@ To connect running Claude Code sessions, install the bundled plugin from
 sessions so they load the plugin. Its hooks and monitor deliver activity to linked
 sessions. Use `pullping live status` to check the connection.
 
-## Build and install
+## Build from source
 
-On macOS or Linux with the .NET 10 SDK, Bash and `tar`, run:
-
-```sh
-git clone --recurse-submodules https://github.com/roypadina/PullPing-Windows.git
-cd PullPing-Windows
-bash Scripts/build.sh
-```
-
-Copy the self-contained x64 archive `out/pullping-windows-x64.tgz` to Windows.
-From PowerShell in the folder with the archive, run:
+On Windows with the .NET 10 SDK and PowerShell 7.2 or later, run:
 
 ```powershell
-tar -xzf pullping-windows-x64.tgz
-powershell -ExecutionPolicy Bypass -File .\PullPing\install.ps1
+git clone --recurse-submodules https://github.com/roypadina/PullPing-Windows.git
+cd PullPing-Windows
+./publish.ps1 -Out ../pullping-program
+./external/PadinaDesignSystem/windows/Setup/build-setup.ps1 -Script ./setup.iss -Source ../pullping-program -Out ../pullping-setup
 ```
 
-The script installs for your Windows account and adds a Start menu entry. See the
-[install guide](install/README.md) for updates and removal and
-[Contributing](CONTRIBUTING.md) for the Windows build and tests.
+Run `PullPing-Setup.exe` from the setup output folder. The installed app includes its .NET runtime.
+You can run `publish.ps1` on macOS to prepare the program files. Building the installer itself
+requires Windows. See [Contributing](CONTRIBUTING.md) for the build and tests.
 
 ## Differences from the Mac app
 
-Windows has no in-app Guide, What's New, support card, feedback form, usage-data
-reporting or in-app updates yet. **Report a Bug…** and **Request a Feature…** open
-GitHub forms in your browser.
+Windows has the PullPing Guide in Settings. Release builds have in-app updates,
+bug reports from About without a GitHub account, and a usage data switch in
+Settings. What's New starts with the second Windows version.
 
 The Mac launchers are unavailable. On Windows, choose the default terminal,
 Windows Terminal or a custom command. **Open Without Showing** opens the default
@@ -111,7 +122,17 @@ controls how its own window opens.
   fallback topic URL are stored in `secrets` under that folder. Windows Data
   Protection API (DPAPI) encrypts them for your Windows account. Programs running
   as your Windows user can decrypt them.
-- **Usage data and updates.** PullPing sends no usage data and makes no update checks.
+- **Feedback.** Reports you send from About in a release build become public
+  GitHub issues. You can choose whether to attach app and system details.
+- **Usage data and updates.** Release builds check GitHub for updates and can
+  send a daily usage report with app and Windows versions, update settings,
+  which features are on, counts such as launches and pop-ups shown, and which of
+  my other apps are installed. The report
+  uses a random ID and includes no repository names, titles, account names,
+  tokens or ntfy topics. Turn off **Share anonymous usage data** in
+  **Settings → General**, or use **Show the last report** there to see what was
+  sent. Use **Software Update** to change update settings. The build commands
+  above leave updates and usage reporting off.
 
 ## Source and history
 

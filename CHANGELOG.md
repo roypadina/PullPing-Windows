@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Install PullPing for your Windows account with `PullPing-Setup.exe`. PullPing checks for updates and can return to the previous version if an update fails to start.
+- Open the PullPing Guide from Settings and report a bug from About without a GitHub account.
+- Choose whether to share anonymous usage data in Settings.
 - Click **N new** to see new items from every list and mark them as read. New items come first in Closed and Watching.
 - First version of PullPing for Windows, a tray app for GitHub activity, reminders and agent automations.
 
@@ -18,5 +21,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- PullPing follows the link that opened it on its first start.
 - The filter and account menus say where there are new items.
 - A team's review request is told once when only one of your two accounts is in the team.

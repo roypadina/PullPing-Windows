@@ -67,14 +67,81 @@ public sealed class PluginTests
     [Fact]
     public void ThePackageHasAMarketplaceThatFindsThePlugin()
     {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "the package is made on the Mac");
         using var folder = new TestFolder();
-        using var make = Process.Start("/bin/sh", [RepoPaths.Windows("Scripts", "make-plugin.sh"), folder["market"]]);
-        make.WaitForExit();
-        Assert.Equal(0, make.ExitCode);
-        var market = Json.Object(Json.Parse(folder.Text("market", ".claude-plugin", "marketplace.json")));
+        var result = Publish(folder);
+        Assert.True(result.Status == 0, result.Error);
+        const string marketFolder = "claude-marketplace";
+        var market = Json.Object(Json.Parse(folder.Text("program", marketFolder, ".claude-plugin", "marketplace.json")));
         var plugin = Assert.Single(market.Need("plugins", Json.Array))!.AsObject();
         Assert.Equal(("pullping", "pullping", "./plugin"), (Json.AsText(market["name"]), Json.AsText(plugin["name"]), Json.AsText(plugin["source"])));
-        foreach (var file in new[] { ".claude-plugin/plugin.json", "hooks/hooks.json", "monitors/monitors.json", "skills/pullping/SKILL.md" }) Assert.True(folder.Has("market", "plugin", file), file);
+        foreach (var file in new[] { ".claude-plugin/plugin.json", "hooks/hooks.json", "monitors/monitors.json", "skills/pullping/SKILL.md" })
+            Assert.True(folder.Has("program", marketFolder, "plugin", file), file);
+
+        var bin = folder["program", marketFolder, "plugin", "bin"];
+        Assert.Equal(Path.Combine(bin, "pullping.exe"), Assert.Single(Directory.EnumerateFileSystemEntries(bin)));
+        Assert.Empty(Directory.EnumerateFiles(folder["program"], "*.pdb", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public void PublishRejectsExtraFilesBesideTheCommand()
+    {
+        using var folder = new TestFolder();
+        var result = Publish(folder, extraCliFile: true);
+        Assert.NotEqual(0, result.Status);
+        Assert.Contains("The plugin bin folder must contain only pullping.exe.", result.Error);
+    }
+
+    // Run the real packaging script with stand-ins for the compiler outputs.
+    internal static (int Status, string Output, string Error) Publish(TestFolder folder, string? version = null, bool extraCliFile = false)
+    {
+        var script = folder.Write("""
+            param($Publish, $Out, $Version, [switch]$ExtraCliFile)
+            $ErrorActionPreference = 'Stop'
+            function dotnet {
+                $target = $args[1]
+                $output = $args[-1]
+                $versionArg = $args | Where-Object { $_ -clike '-p:Version=*' }
+                "version:$($versionArg -creplace '^-p:Version=', '')"
+                New-Item -ItemType Directory -Path $output -Force | Out-Null
+                switch ($target) {
+                    'src/App/App.csproj' {
+                        if ($args -cnotcontains 'PublishSingleFile=false') { throw 'Expected a multi-file app.' }
+                        foreach ($name in 'PullPingApp.exe', 'PullPingApp.dll', 'PullPingApp.pdb') {
+                            [IO.File]::WriteAllText((Join-Path $output $name), '')
+                        }
+                    }
+                    'src/Cli/Cli.csproj' {
+                        foreach ($flag in 'PublishSingleFile=true', 'PublishTrimmed=true', 'PublishReadyToRun=true') {
+                            if ($args -cnotcontains $flag) { throw "Expected $flag for the CLI." }
+                        }
+                        [IO.File]::WriteAllText((Join-Path $output 'pullping.exe'), '')
+                        if ($ExtraCliFile) { [IO.File]::WriteAllText((Join-Path $output 'extra.dll'), '') }
+                    }
+                    default { throw "Unexpected project: $target" }
+                }
+                $global:LASTEXITCODE = 0
+            }
+            $options = @{ Out = $Out }
+            if ($Version) { $options.Version = $Version }
+            & $Publish @options
+            """, "publish-test.ps1");
+        var start = new ProcessStartInfo("pwsh", ["-NoProfile", "-NonInteractive", "-File", script,
+            "-Publish", RepoPaths.Windows("publish.ps1"), "-Out", folder["program"]])
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            WorkingDirectory = folder.Path,
+        };
+        if (version is not null)
+        {
+            start.ArgumentList.Add("-Version");
+            start.ArgumentList.Add(version);
+        }
+        if (extraCliFile) start.ArgumentList.Add("-ExtraCliFile");
+        using var process = Process.Start(start)!;
+        var error = process.StandardError.ReadToEndAsync();
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        return (process.ExitCode, output, error.GetAwaiter().GetResult());
     }
 }

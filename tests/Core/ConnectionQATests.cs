@@ -2,8 +2,7 @@ using static PullPing.TestSupport;
 
 namespace PullPing.Tests;
 
-// Test_N11_thePackagedPluginTakesTheAppsVersion exercises the macOS version rewrite.
-// Windows make-plugin.sh copies a fixed manifest and has no version input to exercise.
+// AgentSetupTests covers the Windows packaged plugin version.
 public sealed class ConnectionQATests
 {
     [Fact]

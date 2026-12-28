@@ -1,0 +1,25 @@
+name: Windows app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Build the setup of a release
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    uses: roypadina/PadinaDesignSystem/.github/workflows/windows-app.yml@7380e483a99f3cf9b851b7e5bf40c2f39f638fa4
+    with:
+      tests: |
+        dotnet build tests/Windows/Windows.Tests.csproj -v q
+        tests\Windows\bin\Debug\net10.0-windows10.0.19041.0\PullPing.Windows.Tests.exe --filter-class 'PullPing.Tests.SetupTests'
+      publish: ./publish.ps1
+      setup-script: ./setup.iss
+      release: ${{ inputs.release == true }}
+      feedback-endpoint: https://roypadina-app-feedback.roypadina.workers.dev

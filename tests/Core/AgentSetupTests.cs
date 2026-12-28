@@ -74,22 +74,20 @@ public sealed class AgentSetupTests
             Assert.DoesNotContain("--auto", line);
     }
 
-    [Fact]
-    public void TestPluginVersionIsTheAppVersion()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("9.8.7")]
+    public void TestPluginVersionIsTheAppVersion(string? version)
     {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "the package is made on the Mac");
-        // The packaged manifest gets the Windows build's version.
         using var dir = new TestFolder();
-        string Made(params string[] version)
-        {
-            var folder = Guid.NewGuid().ToString("N");
-            using var make = System.Diagnostics.Process.Start("/bin/sh", [RepoPaths.Windows("Scripts", "make-plugin.sh"), dir[folder], .. version]);
-            make.WaitForExit();
-            Assert.Equal(0, make.ExitCode);
-            return Json.Text(Json.Object(Json.Parse(dir.Text(folder, "plugin", ".claude-plugin", "plugin.json")))["version"]);
-        }
-        Assert.Equal(Assert.Single(XDocument.Load(RepoPaths.Windows("Directory.Build.props")).Descendants("Version")).Value, Made());
-        Assert.Equal("9.8.7", Made("9.8.7"));  // build.sh <version>
+        var result = PluginTests.Publish(dir, version);
+        Assert.True(result.Status == 0, result.Error);
+        var defaultVersion = Assert.Single(XDocument.Load(RepoPaths.Windows("Directory.Build.props")).Descendants("Version")).Value;
+        var versions = Text.Lines(result.Output).Where(line => line.StartsWith("version:", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(new[] { $"version:{version}", $"version:{version}" }, versions);
+
+        var manifest = Json.Object(Json.Parse(dir.Text("program", "claude-marketplace", "plugin", ".claude-plugin", "plugin.json")));
+        Assert.Equal(version ?? defaultVersion, Json.Text(manifest["version"]));
     }
 
     /// <summary>Records what setup asks Claude to change.</summary>

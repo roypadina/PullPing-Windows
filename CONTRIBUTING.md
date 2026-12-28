@@ -24,7 +24,9 @@ tests/AppModel/bin/Debug/net10.0/PullPing.AppModel.Tests.exe
 tests/Windows/bin/Debug/net10.0-windows10.0.19041.0/PullPing.Windows.Tests.exe
 ```
 
-See the [install guide](install/README.md) to package, install or remove a build.
+Use PowerShell 7.2 or later to publish the self-contained Windows files with
+`./publish.ps1 -Out ../pullping-program`. On Windows, build the installer with
+the [build from source commands](README.md#build-from-source).
 
 ## Layout
 
@@ -35,7 +37,9 @@ See the [install guide](install/README.md) to package, install or remove a build
   `tests/Windows` covers Windows integration and WPF.
 - `plugin` holds the Windows Claude Code plugin files. `external/PullPing` supplies
   shared test files, the icon and the plugin marketplace file.
-- `install` contains the install and uninstall scripts.
+- `publish.ps1` publishes the app and bundles the Claude Code plugin and its
+  single-file command. `setup.iss` describes PullPing for the shared Inno Setup
+  installer in `external/PadinaDesignSystem/windows/Setup`.
 
 ## Workflow
 

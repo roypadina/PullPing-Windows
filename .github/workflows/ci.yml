@@ -52,5 +52,5 @@ jobs:
           path: ${{ runner.temp }}\pictures
 
       - name: Package
-        shell: bash
-        run: bash Scripts/build.sh
+        shell: pwsh
+        run: ./publish.ps1 -Out (Join-Path $env:RUNNER_TEMP 'pullping-program')

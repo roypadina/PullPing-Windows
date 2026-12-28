@@ -8,7 +8,7 @@ using static PullPing.TestSupport;
 
 namespace PullPing.Tests;
 
-/// <summary>New, the Mac has no such tests: what an attack review of settings files, secrets, answers and the install scripts found.</summary>
+/// <summary>New, the Mac has no such tests: what an attack review of settings files, secrets and answers found.</summary>
 public sealed class ReviewSecretsTests : IDisposable
 {
     private readonly TestFolder folder = new();
@@ -203,76 +203,23 @@ public sealed class ReviewSecretsTests : IDisposable
         Assert.Equal("ghu_1", await github.Renew(account, "ghu_0"));
     }
 
-    // 7 and 10: the install scripts.
-
-    private static string Script(string name) => File.ReadAllText(RepoPaths.Windows("install", name));
-
-    /// <summary>Answers what the lines write. Skipped where there is no PowerShell 7.</summary>
-    private string PowerShell(string lines)
-    {
-        var found = Paths.Variable(Paths.Environment, "PATH")!.Split(Path.PathSeparator).Append("/opt/homebrew/bin").Append("/usr/local/bin")
-            .Select(x => Path.Combine(x, OperatingSystem.IsWindows() ? "pwsh.exe" : "pwsh")).FirstOrDefault(File.Exists);
-        Assert.SkipWhen(found is null, "there is no PowerShell 7 here");
-        var info = new ProcessStartInfo(found!, ["-NoProfile", "-NonInteractive", "-File", folder.Write("\uFEFF$ErrorActionPreference = 'Stop'\n" + lines, "part.ps1")]) { RedirectStandardOutput = true, RedirectStandardError = true };
-        info.Environment["LOCALAPPDATA"] = @"C:\Users\dana\AppData\Local";
-        using var program = Process.Start(info)!;
-        var error = program.StandardError.ReadToEndAsync();
-        var text = program.StandardOutput.ReadToEnd();
-        program.WaitForExit();
-        Assert.True(program.ExitCode == 0, error.Result);
-        return text.ReplaceLineEndings("\n").Trim();
-    }
-
-    /// <summary>From the line with `from` to the first one that is `to`.</summary>
-    private static string Part(string script, string from, string to)
-    {
-        var lines = script.ReplaceLineEndings("\n").Split('\n').SkipWhile(x => !x.Contains(from, StringComparison.Ordinal)).ToList();
-        Assert.NotEmpty(lines);
-        return string.Join("\n", lines.Take(lines.IndexOf(to) + 1));
-    }
-
-    [Theory]
-    [InlineData("install.ps1", @"C:\Users\dana\AppData\Local\PullPing", true)]
-    [InlineData("install.ps1", @"c:\users\dana\appdata\local\pullping", true)]
-    [InlineData("install.ps1", @"C:\Users\dana\AppData\Local\PullPing\runs", true)]
-    [InlineData("install.ps1", @"C:\Users\dana\AppData\Local", true)]
-    [InlineData("install.ps1", @"C:\Users\dana\AppData\Local\Programs\PullPing", false)]
-    [InlineData("install.ps1", @"C:\Users\dana\AppData\Local\PullPing2", false)]
-    [InlineData("uninstall.ps1", @"C:\Users\dana\AppData\Local\PullPing", true)]
-    [InlineData("uninstall.ps1", @"C:\Users\dana\AppData\Local", true)]
-    [InlineData("uninstall.ps1", @"C:\Users\dana\AppData\Local\Programs\PullPing", false)]
-    public void TheDataFolderIsNoProgramFolder(string name, string install, bool refused)
-    {
-        var check = Part(Script(name), "$dataPrefix =", "    }");
-        // `Join-Path` on a Mac writes the other slash.
-        var said = PowerShell($$"""
-            function Join-Path($a, $b) { "$a\$b" }
-            $pathComparison = [StringComparison]::OrdinalIgnoreCase
-            $install = '{{install}}'
-            $installPrefix = "$install\"
-            try {
-            {{check}}
-            'taken'
-            } catch { $_.Exception.Message }
-            """);
-        Assert.Equal(refused ? "That folder holds your PullPing data. Choose another one." : "taken", said);
-    }
-
     [Fact]
-    public void TheCleanUpScriptTakesAnyName()
+    public void SetupKeepsProgramFilesSeparateFromPrivateData()
     {
-        var made = Part(Script("uninstall.ps1"), "$lines = @(foreach", "    $lines += 'Remove-Item -LiteralPath $PSCommandPath -Force'");
-        var said = PowerShell($$"""
-            $name = 'C:\Users\O' + [char]0x2019 + "Neil's [1] `$x\"
-            $pendingFiles = @($name + 'a.exe.old-1')
-            $pendingDirs = @($name + 'b')
-            {{made}}
-            $errors = $null
-            $tree = [Management.Automation.Language.Parser]::ParseInput(($lines -join "`n"), [ref]$null, [ref]$errors)
-            $texts = $tree.FindAll({ param($x) $x -is [Management.Automation.Language.StringConstantExpressionAst] }, $true) | ForEach-Object Value
-            "$($errors.Count) $($texts -ccontains $pendingFiles[0]) $($texts -ccontains $pendingDirs[0])"
-            """);
-        Assert.Equal("0 True True", said);
+        var setup = File.ReadAllLines(RepoPaths.Windows("setup.iss"));
+        Assert.Contains("#define DataDir \"{localappdata}\\PullPing\"", setup);
+        Assert.Contains("#define SettingsFiles \"settings.json\"", setup);
+
+        var result = PluginTests.Publish(folder);
+        Assert.True(result.Status == 0, result.Error);
+        var output = folder["program"];
+        Assert.Equal(new[] { "PullPingApp.dll", "PullPingApp.exe", "claude-marketplace" },
+            Directory.EnumerateFileSystemEntries(output).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        foreach (var file in Directory.EnumerateFiles(output, "*", SearchOption.AllDirectories))
+        {
+            var text = File.ReadAllText(file);
+            Assert.DoesNotMatch(@"(?i)(?:[A-Z]:[/\\]Users[/\\]|/Users/|/home/|gh[pours]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})", text);
+        }
     }
 
     // 8: a second broken file.

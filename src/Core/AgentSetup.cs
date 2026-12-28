@@ -215,7 +215,7 @@ internal static class AgentSetup
         ```
 
         - It fails with `unknown command 'setup'`: this PullPing is older than this guide. Tell the user to update it
-          (run the Windows installer from the latest PullPing package) and stop.
+          (run PullPing-Setup.exe for the latest version) and stop.
         - Otherwise show the user a short summary (five lines at most): Run Automations, Handle with Agent (agent, command,
           folder), where sessions open (the default first), the repository folders and how many clones PullPing found, the
           rules (how many run automatically), and whether background runs are on.
