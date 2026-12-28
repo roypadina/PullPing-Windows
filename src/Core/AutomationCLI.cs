@@ -295,8 +295,8 @@ internal static partial class AutomationCLI
         focus: Settings → Automations → Automatic runs. keep (default): a run that starts on its own opens its
         session without showing it (its app does not come forward); show brings it to the front. Rules,
         hooks (--focus) and linked sessions (session set --focus) can choose their own. Buttons you click open and show,
-        unless you click Open Without Showing. The default terminal can open without showing; Windows Terminal opens and
-        shows, and a custom command opens as its line says. focus alone prints it.
+        unless you click Open Without Showing. The default terminal and Windows Terminal can open without showing;
+        a custom command opens as its line says. focus alone prints it.
 
         folders, fallback: Settings → Automations → Repository Folders. {repo_dir}, the default working directory, is
         the clone whose git remote is the repository (owner/repo, any host or SSH alias), whatever its folder is

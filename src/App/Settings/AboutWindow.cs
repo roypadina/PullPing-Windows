@@ -42,8 +42,8 @@ internal sealed class AboutWindow : PDWindow
             PD.Hairline(),
             PD.V(6, Center(AboutText.HelpTitle, PDFont.Title), Center(AboutText.HelpText, PDFont.Meta, PDColor.SecondaryInk)),
             Centered(new PDFlow(8, Button("Report a Bug…", windows.ReportBug, "No GitHub account needed"),
-                Button("Request a Feature…", windows.RequestFeature, "No GitHub account needed"),
-                Link("Contribute", AboutText.Contribute, "How to help, on GitHub"))),
+                Button("Request a Feature…", windows.RequestFeature, "No GitHub account needed"))),
+            Centered(Link("Contribute", AboutText.Contribute, "How to help, on GitHub")),
             Centered(Link(AboutText.Copyright, AboutText.License, "Read the MIT licence", PDButtonKind.Plain))).Margin(24, 24, 24, 24);
     }
 

@@ -65,7 +65,7 @@ public sealed class OpenFocusTests : IDisposable
     }
 
     [Fact]
-    public void TestSupportedLaunchers() => Assert.Equal(new[] { Launcher.Console }, RawValue.All<Launcher>().Where(OpenFocus.Supported));
+    public void TestSupportedLaunchers() => Assert.Equal(new[] { Launcher.Console, Launcher.WindowsTerminal }, RawValue.All<Launcher>().Where(OpenFocus.Supported));
 
     [Fact]
     public void TestOpenWithoutShowingLaunchLines()
@@ -79,7 +79,7 @@ public sealed class OpenFocusTests : IDisposable
         Assert.Equal(OpenFocus.Keep, keep.Focus);
         Assert.Equal(OpenFocus.Show, show.Focus);
         var terminal = Plan(Launcher.WindowsTerminal, OpenFocus.Keep);
-        Assert.Equal(OpenFocus.Show, terminal.Focus);
+        Assert.Equal(OpenFocus.Keep, terminal.Focus);
         Assert.Equal(Launcher.WindowsTerminal, terminal.Launcher);
         var custom = Plan(Launcher.Console, OpenFocus.Keep, new("c", "C", Launcher.Custom, "my-launch {script}"));
         Assert.Equal(Launcher.Custom, custom.Launcher);

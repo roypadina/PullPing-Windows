@@ -38,6 +38,7 @@ internal static class PanelMenu
             item.Header = count is null ? title : PD.Fill(title, right: count.Margin(6));
             item.Named(original, line.Tip);
             if (line.Tip.Length > 0) item.Tip(line.Tip);
+            if (line.Glyph.Length > 0) item.Icon = AppIcons.Icon(AppIcons.Of(line.Glyph), 14, PDColor.SecondaryInk);  // the library's menu only knows the font's
             ToolTipService.SetShowOnDisabled(item, true);
             if (line.Items is { } items) Decorate(item, items.Where(e => !e.IsLine));
         }

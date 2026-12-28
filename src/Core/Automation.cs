@@ -49,10 +49,10 @@ internal static class LauncherText
         internal string Title => focus == OpenFocus.Show ? "Open & Show" : "Open Without Showing";
 
         /// <summary>
-        /// Can `launcher` open without showing? A custom command is the user's own line: PullPing can't change how it opens. Windows Terminal
-        /// has no such option.
+        /// Can `launcher` open without showing? A custom command is the user's own line: PullPing can't change how it opens. Windows Terminal opens
+        /// a new window as its caller asks since 1.18; an older one shows it.
         /// </summary>
-        internal static bool Supported(Launcher launcher) => launcher == Launcher.Console;
+        internal static bool Supported(Launcher launcher) => launcher is Launcher.Console or Launcher.WindowsTerminal;
     }
 }
 

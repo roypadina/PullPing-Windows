@@ -103,9 +103,9 @@ internal static class PanelBar
     {
         if (snapshot.Strip is not { } strip) return Hidden();
         var read = new PDButton(NewsStrip.Read, () => strip.MarkRead(store), strip.ReadTip, PDButtonKind.Plain, small: true)
-            { IsEnabled = strip.Ids.Count > 0 };
+            { IsEnabled = strip.Ids.Count > 0 }.Color(Control.ForegroundProperty, PDColor.Accent);
         var all = strip.OnlyNew
-            ? new PDButton(NewsStrip.ShowAll, () => store.ShowPanelNews(false), NewsStrip.BackTip, PDButtonKind.Plain, small: true)
+            ? new PDButton(NewsStrip.ShowAll, () => store.ShowPanelNews(false), NewsStrip.BackTip, PDButtonKind.Plain, small: true).Color(Control.ForegroundProperty, PDColor.Accent)
             : null;
         return Fill(Said(strip.Title, PDFont.SmallStrong, PDColor.Ink), left: PartLook.Dot().Margin(0, 0, 6),
             right: H(8, read, all)).Margin(0, 5, 0, 0);
