@@ -2,6 +2,7 @@
 #define AppSlug "pullping-windows"
 #define AppFolder "PullPing"
 #define AppExe "PullPingApp.exe"
+#define AppIcon "src\App\Resources\PullPing.ico"
 #define AppId "{EFCE959C-45E0-4FB0-A706-D5D2F45E381F}"
 #define Publisher "Roy Padina"
 #define RepoUrl "https://github.com/roypadina/PullPing-Windows"
