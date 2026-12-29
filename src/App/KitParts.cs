@@ -38,7 +38,7 @@ internal sealed class KitParts : IDisposable
         App = Made();
         kept = preview ? new KitStore(null) : KitStore.For(App);
         // Quit stops the store, which saves everything: until then nothing has to be finished.
-        Updater = new(App, kept, UpdateWindow.Host(app, () => host.BusyWith, _ => Task.CompletedTask, host.Quit));
+        Updater = new(App, kept, UpdateWindow.Host(app, () => host.BusyWith ?? Cards?.Report.BusyWith, _ => Task.CompletedTask, host.Quit));
         updateWindow = new(Updater);
         Usage = new(App, kept, Build, () => Updater.ForUsageData, KitApps.UninstallKeys, appSettings: () => UsageFacts.Settings(store));
         Guide = new(App, kept, new(GuidePages.Tour, GuidePages.News, () => host.IsBusyForGuide));

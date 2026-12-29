@@ -7,5 +7,7 @@
 #define RepoUrl "https://github.com/roypadina/PullPing-Windows"
 #define DataDir "{localappdata}\PullPing"
 #define SettingsFiles "settings.json"
+; Claude Code and terminals start pullping.exe in it at any moment.
+#define FirstFolder "claude-marketplace"
 #define OldUninstallKey "PullPing"
 #include "external\PadinaDesignSystem\windows\Setup\padina.iss"

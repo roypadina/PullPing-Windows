@@ -17,7 +17,8 @@ and Smart App Control may block it.
 ## Updates and uninstall
 
 Release builds check for updates once a day by default and ask before installing.
-PullPing waits while an agent is working in the background or a draft is being posted.
+PullPing waits while an agent is working in the background, a draft is being posted
+or you are writing a report.
 If the new version fails to start, setup restores the previous version.
 
 To remove PullPing, go to **Windows Settings → Apps → Installed apps → PullPing → Uninstall**.

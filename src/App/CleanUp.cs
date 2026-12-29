@@ -12,14 +12,14 @@ internal static class CleanUp
     internal static int Run()
     {
         if (!AppHost.IsOwnCopy) return 0;  // a test folder set up nothing
-        var left = 0;
+        List<string> left = [];
         void Attempt(string part, Action action)
         {
             try { action(); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or SecurityException or Win32Exception)
             {
                 EventLog.Error("app", $"cleanup: {part}", e);
-                left = 1;
+                left.Add($"PullPing could not remove this: {part}. {e.Message}");
             }
         }
 
@@ -44,6 +44,10 @@ internal static class CleanUp
             UserPath.Remove(tools);
             kept.Remove(KitParts.PathKey);  // a new install adds it again
         });
-        return left;
+        if (left.Count == 0) return 0;
+        // The uninstaller shows it to the user.
+        try { File.WriteAllLines(Path.Combine(AppHome.Folder, "uninstall-problem.txt"), left); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { EventLog.Error("app", "cleanup: the reason was not saved", e); }
+        return 1;
     }
 }
