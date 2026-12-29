@@ -126,7 +126,9 @@ controls how its own window opens.
   Protection API (DPAPI) encrypts them for your Windows account. Programs running
   as your Windows user can decrypt them.
 - **Feedback.** Reports you send from About in a release build become public
-  GitHub issues. You can choose whether to attach app and system details.
+  GitHub issues. You can choose whether to attach app and system details. A report
+  you have not sent stays in `report-draft.json` in the data folder until you send
+  or clear it.
 - **Usage data and updates.** Release builds check GitHub for updates and can
   send a daily usage report with app and Windows versions, update settings,
   which features are on, counts such as launches and pop-ups shown, and which of

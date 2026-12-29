@@ -44,6 +44,7 @@ internal sealed class KitParts : IDisposable
         Guide = new(App, kept, new(GuidePages.Tour, GuidePages.News, () => host.IsBusyForGuide));
         Guide.OpenedByUser += news => Usage.Count(news ? UsageCounter.WhatsNewOpened : UsageCounter.GuideOpened);
         Cards = new(App, kept, Usage, new(AboutText.KoFi.Text), Build, () => UsageFacts.Diagnostics(store), supporterNote: SupporterNote);
+        if (!preview) Cards.Report.KeepDraft();
         facts = new(kept.Number, (key, value) =>
         {
             if (value is { } number) kept.Set(key, number);
