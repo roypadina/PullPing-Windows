@@ -480,7 +480,10 @@ internal sealed partial class Store : IChanges
     }
 
     // Set once the live kit exists. The store's earlier startup may only take the other requests.
-    internal Func<ValueMap<string, bool>, bool>? ApplyKitSettings { get; set; }
+    internal Action<ValueMap<string, bool>>? ApplyKitSettings { get; set; }
+    internal Func<string, bool> SupportsKitSetting { get; set; } = _ => false;
+    internal JsonObject KitReceipts { get; set; } = [];
+    internal Func<JsonObject, bool>? SaveKitReceipts { get; set; }
 
     /// <summary>Queued changes, oldest first. Settings are consumed only after the CLI finishes saving its changes.</summary>
     private void ApplyRequests()
@@ -495,41 +498,72 @@ internal sealed partial class Store : IChanges
         TakeSettingsRequests(pickUpLogin: true);
     }
 
-    // False means a CLI transaction is still in progress. At startup, wait for it before starting the kit.
+    // False means the full queue could not be checked. Usage reporting must wait.
     internal bool TakeSettingsRequests(bool pickUpLogin = false)
     {
         if (Places is null) return true;
         var folder = Places.Requests;
         bool Wants(StateRequest request) => (pickUpLogin && request.Action == StateRequest.Actions.OpenAtLogin) ||
             (ApplyKitSettings is not null && request.Action == StateRequest.Actions.KitSettings);
-        if (!StateRequest.Pending(folder, clean: false).Any(x => Wants(x.Request))) return true;
-        using var held = StateRequest.TryLockSettings(folder, TimeSpan.FromMilliseconds(100));
-        if (held is null) return false;
-        var kit = new List<string>();
-        var switches = new Dictionary<string, bool>();
-        foreach (var (file, request) in StateRequest.Pending(folder).Where(x => Wants(x.Request)))
+        if (ApplyKitSettings is null)
         {
-            if (request.Switches is { } choices)
-            {
-                kit.Add(file);
-                foreach (var (key, on) in choices) switches[key] = on;
-            }
-            else
-            {
-                if (!applied.Contains(file)) { Apply(request); applied.Add(file); }
-                if (Files.Delete(file)) applied.Remove(file);
-            }
+            var preview = StateRequest.Pending(folder, out var readable);
+            if (!preview.Any(x => Wants(x.Request))) return readable;
         }
-        // Only the latest choice per switch should reach the kit, even if an earlier save failed.
-        if (kit.Count > 0)
+        try
         {
-            var saved = ApplyKitSettings!(switches.ToValueMap());
-            Touch();
-            if (saved)
+            using var held = StateRequest.TryLockSettings(folder, TimeSpan.Zero);
+            if (held is null) return false;
+            var pending = StateRequest.Pending(folder, out var complete, clean: true);
+            var receipts = (JsonObject)KitReceipts.DeepClone();
+            var kit = new List<string>();
+            var switches = new Dictionary<string, bool>();
+            foreach (var (file, request) in pending.Where(x => Wants(x.Request)))
+            {
+                if (request.Switches is { } choices)
+                {
+                    if (!complete) continue;
+                    var name = Path.GetFileName(file);
+                    var done = receipts[name] is JsonArray keys ? Json.Texts(keys) : [];
+                    foreach (var (key, on) in choices)
+                        if (SupportsKitSetting(key) && !done.Contains(key))
+                        {
+                            switches[key] = on;
+                            done = done.Add(key);
+                        }
+                    if (done.Count > 0)
+                    {
+                        receipts[name] = Json.Array(done);
+                        if (choices.Keys.All(done.Contains)) kit.Add(file);
+                    }
+                }
+                else
+                {
+                    if (!applied.Contains(file)) { Apply(request); applied.Add(file); }
+                    if (Files.Delete(file, TimeSpan.Zero)) applied.Remove(file);
+                }
+            }
+            if (!complete) return false;
+            if (switches.Count > 0)
+            {
+                ApplyKitSettings!(switches.ToValueMap());
+                Touch();
+            }
+            KitReceipts = receipts;
+            if (KitReceipts.Count > 0 && SaveKitReceipts?.Invoke(KitReceipts) == true)
+            {
+                var count = KitReceipts.Count;
                 foreach (var file in kit)
-                    if (!Files.Delete(file)) break;
+                    if (Files.Delete(file, TimeSpan.Zero)) KitReceipts.Remove(Path.GetFileName(file));
+                // Also drops receipts for files removed between runs.
+                var existing = pending.Select(x => Path.GetFileName(x.File)).ToHashSet(StringComparer.Ordinal);
+                foreach (var name in KitReceipts.Select(x => x.Key).Where(x => !existing.Contains(x)).ToArray())
+                    KitReceipts.Remove(name);
+                if (KitReceipts.Count != count) SaveKitReceipts(KitReceipts);
+            }
+            return true;
         }
-        return true;
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
     private void Apply(StateRequest request)

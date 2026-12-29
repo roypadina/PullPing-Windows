@@ -306,17 +306,18 @@ internal static partial class AutomationCLI
         var pending = StateRequest.Pending(StateRequest.DirectoryOf(env), clean: false);
         var folder = Paths.Variable(env, AppHome.Variable) is { } named ? AppHome.FolderFrom(named) : AppHome.Folder;
         var kit = KitSettings.Read(folder);
-        state.Unavailable = KitSettings.Unavailable(kit);
+        state.Unavailable = KitSettings.Unavailable;
         foreach (var key in KitSettings.Keys)
             if (KitSettings.Supports(key) && KitSettings.Effective(key, folder, kit) is { } on)
                 state.Switches = state.Switches.SetItem(key, on);
-        foreach (var (_, request) in pending)
+        foreach (var (requestFile, request) in pending)
         {
             if (request.Action == StateRequest.Actions.OpenAtLogin && request.Target is "on" or "off")
                 state.Switches = state.Switches.SetItem(DefaultsKey.OpenAtLogin, request.Target == "on");
             if (request.Switches is { } switches)
                 foreach (var (key, on) in switches)
-                    if (KitSettings.Keys.Contains(key) && !state.Unavailable.Contains(key))
+                    if (KitSettings.Keys.Contains(key) && !state.Unavailable.Contains(key) &&
+                        !KitSettings.WasApplied(kit?[KitSettings.Applied] as JsonObject, requestFile, key))
                         state.Switches = state.Switches.SetItem(key, on);
         }
         return state;

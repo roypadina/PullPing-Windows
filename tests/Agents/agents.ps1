@@ -2,10 +2,10 @@
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 
-function Start-Native($program, [string[]]$arguments, [switch]$keepInput) {
+function Start-Native($program, [string[]]$arguments, [switch]$keepInput, $workingDirectory = $scratch) {
     $info = [Diagnostics.ProcessStartInfo]::new($program)
     $info.UseShellExecute = $false
-    $info.WorkingDirectory = $scratch
+    $info.WorkingDirectory = $workingDirectory
     $info.RedirectStandardInput = $true
     $info.RedirectStandardOutput = $true
     $info.RedirectStandardError = $true
@@ -41,8 +41,8 @@ function Finish-Native($run, [int]$seconds = 60) {
     }
 }
 
-function Invoke-Native($program, [string[]]$arguments) {
-    Finish-Native (Start-Native $program $arguments)
+function Invoke-Native($program, [string[]]$arguments, $workingDirectory = $scratch) {
+    Finish-Native (Start-Native $program $arguments -workingDirectory $workingDirectory)
 }
 
 function Publish-PullPing {
@@ -180,7 +180,7 @@ function Install-Plugin {
     $output = Invoke-Claude @('plugin', 'validate', $bundled)
     if ($output -notmatch 'valid') { throw "Plugin validation returned: $output" }
     Write-Host 'ok: Claude Code validates the bundled plugin'
-    $output = Invoke-Native $cli @('setup', 'install', '--claude')
+    $output = Invoke-Native $cli @('setup', 'install', '--claude') $setupProject
     $script:installedBySetup = $true
     $entries = Invoke-Claude @('plugin', 'list', '--json') | ConvertFrom-Json
     $plugin = @($entries | Where-Object { $_.id -ceq 'pullping@pullping' -and $_.scope -ceq 'user' })
@@ -259,7 +259,7 @@ function Test-InstalledMonitor {
 }
 
 function Uninstall-Plugin {
-    $output = Invoke-Native $cli @('setup', 'uninstall', '--claude')
+    $output = Invoke-Native $cli @('setup', 'uninstall', '--claude') $setupProject
     $entries = Invoke-Claude @('plugin', 'list', '--json') | ConvertFrom-Json
     if ($entries | Where-Object { $_.id -ceq 'pullping@pullping' }) { throw "Plugin stayed installed: $output" }
     $markets = Invoke-Claude @('plugin', 'marketplace', 'list', '--json') | ConvertFrom-Json
@@ -272,6 +272,7 @@ $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $scratch = Join-Path $env:RUNNER_TEMP "PullPing agents $([guid]::NewGuid().ToString('N'))"
 $programFolder = Join-Path $scratch 'published program'
 $prefix = Join-Path $scratch 'npm tools'
+$setupProject = Join-Path $scratch 'fixture project'
 $bundled = Join-Path $programFolder 'claude-marketplace/plugin'
 $cli = Join-Path $bundled 'bin/pullping.exe'
 $env:PULLPING_HOME = Join-Path $scratch 'app home'
@@ -307,7 +308,7 @@ pullping settings get updateKindsByRepo --json
 exit $LASTEXITCODE
 '@
 
-New-Item -ItemType Directory -Path $scratch, $env:CLAUDE_CONFIG_DIR, $env:CODEX_HOME, $env:PULLPING_HOME | Out-Null
+New-Item -ItemType Directory -Path $scratch, $setupProject, $env:CLAUDE_CONFIG_DIR, $env:CODEX_HOME, $env:PULLPING_HOME | Out-Null
 Publish-PullPing
 Install-Agents
 $claude = Npm-Entry '@anthropic-ai/claude-code' 'claude'

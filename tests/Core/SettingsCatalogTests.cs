@@ -61,7 +61,7 @@ public abstract class SettingsCase : IDisposable
     private protected void SetEverything()
     {
         var samples = Samples;
-        foreach (var setting in Setting.All)
+        foreach (var setting in Setting.All.Where(s => !KitSettings.Unavailable.Contains(s.Key)))
         {
             var result = Run("set", setting.Key, samples.GetValueOrDefault(setting.Key, ""));
             Assert.True(result.Status == 0, $"{setting.Key}: {result.Error}");
@@ -96,7 +96,7 @@ public sealed class SettingsCatalogTests : SettingsCase
         }
         SetEverything();
         var set = Flat;
-        foreach (var setting in Setting.All)
+        foreach (var setting in Setting.All.Where(s => !KitSettings.Unavailable.Contains(s.Key)))
         {
             Assert.True(set.ContainsKey(setting.Key), setting.Key);
             Assert.False(setting.Type.Same(set[setting.Key], setting.DefaultValue), setting.Key);
@@ -120,7 +120,7 @@ public sealed class SettingsCatalogTests : SettingsCase
         foreach (var setting in Setting.All)
         {
             Assert.True(reset.ContainsKey(setting.Key), setting.Key);
-            var expectedReset = setting.Key == KitSettings.Usage ? set[setting.Key] : setting.DefaultValue;
+            var expectedReset = KitSettings.Unavailable.Contains(setting.Key) ? null : setting.Key == KitSettings.Usage ? set[setting.Key] : setting.DefaultValue;
             Assert.True(setting.Type.Same(expectedReset, reset[setting.Key]), $"{setting.Key}: {reset[setting.Key]}");
         }
         Assert.Equal("no changes", Run("reset", "--all", "--yes").Output);
@@ -132,7 +132,7 @@ public sealed class SettingsCatalogTests : SettingsCase
         // What a file does not carry to another computer, and what it does not switch on.
         foreach (var key in SettingsImportTests.NotTaken) expected[key] = Json.Copy(Setting.ByKey[key].DefaultValue);
         Assert.True(JsonMerge.Same(expected, Flat));
-        Assert.Equal(Setting.All.Count - SettingsImportTests.NotTaken.Length - 1, back.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
+        Assert.Equal(Setting.All.Count - SettingsImportTests.NotTaken.Length - (KitSettings.Supports(KitSettings.Usage) ? 1 : 0) - KitSettings.Unavailable.Count, back.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
         Assert.Equal("no changes", Run("import", file).Output);
     }
 
@@ -306,6 +306,7 @@ public sealed class SettingsCatalogTests : SettingsCase
     [Fact]
     public void LatestWaitingKitChoiceWinsUntilTheAppSavesIt()
     {
+        if (!KitSettings.Supports(KitSettings.Checks)) return;
         Dir.Write("""{"updates.autoCheck":true}""", "data", "kit.json");
         Assert.Equal(0, Run("set", KitSettings.Checks, "false").Status);
         Assert.Equal("false", Run("get", KitSettings.Checks).Output);
@@ -334,9 +335,8 @@ public sealed class SettingsCatalogTests : SettingsCase
     }
 
     [Fact]
-    public void SourceBuildRefusesKitChangesOnceTheAppHasRun()
+    public void SourceBuildRefusesKitChangesBeforeTheAppRuns()
     {
-        Dir.Write("""{"pullping.settingsReady":true}""", "data", "kit.json");
         foreach (var key in KitSettings.Keys.Where(key => !KitSettings.Supports(key)))
         {
             Assert.Equal("null", Run("get", key).Output);

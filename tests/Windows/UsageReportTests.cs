@@ -106,6 +106,8 @@ public sealed class UsageReportTests
         store.TakeSettingsRequests();
         Assert.Single(StateRequest.Pending(places.Requests));
         using var updater = new Updater(app, kept, new(() => null, _ => Task.CompletedTask, () => { }, action => action(), () => TimeSpan.Zero));
+        store.SupportsKitSetting = key => key == KitSettings.Usage;
+        store.SaveKitReceipts = _ => true;
         store.ApplyKitSettings = switches => KitParts.ApplySettings(app, kept, updater, usage, switches);
         Assert.True(store.TakeSettingsRequests());
         usage.Start(now);
@@ -114,6 +116,46 @@ public sealed class UsageReportTests
         Assert.False(usage.Enabled);
         Assert.Empty(StateRequest.Pending(places.Requests));
         Assert.True(KitSettings.Saved(KitSettings.Usage, false, KitSettings.Read(folder.Path)));
+    }
+
+    [Fact]
+    public void ARequestThatCannotBeDeletedDoesNotReplayAfterRestart()
+    {
+        using var folder = new TestFolder();
+        var places = StoreFiles.In(folder.Path);
+        var request = new StateRequest(StateRequest.Actions.KitSettings, "", DateTimeOffset.UtcNow,
+            Switches: ValueMap.Of((KitSettings.Usage, true)));
+        var path = request.Enqueue(places.Requests);
+        var applications = 0;
+        var kept = new KitStore(folder["kit.json"]);
+        Store Start(KitStore kit) => new(new StateStore(null), [], new(), places)
+        {
+            KitReceipts = kit.Node(KitSettings.Applied) as System.Text.Json.Nodes.JsonObject ?? [],
+            SupportsKitSetting = _ => true,
+            ApplyKitSettings = _ => applications++,
+            SaveKitReceipts = receipts =>
+            {
+                kit.Set(KitSettings.Applied, receipts.DeepClone());
+                return System.Text.Json.Nodes.JsonNode.DeepEquals(KitSettings.Read(folder.Path)?[KitSettings.Applied], receipts);
+            },
+        };
+        var store = Start(kept);
+        using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.False(store.TakeSettingsRequests());
+            Assert.Equal(0, applications);
+        }
+        using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        {
+            Assert.True(store.TakeSettingsRequests());
+            Assert.True(File.Exists(path));
+            Assert.True(store.TakeSettingsRequests());
+            store = Start(new KitStore(folder["kit.json"]));
+            Assert.True(store.TakeSettingsRequests());
+            Assert.Equal(1, applications);
+        }
+        Assert.True(store.TakeSettingsRequests());
+        Assert.False(File.Exists(path));
     }
 
     [Fact]

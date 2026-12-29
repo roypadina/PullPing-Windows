@@ -163,7 +163,7 @@ public sealed class UpgradeQATests(ITestOutputHelper output) : SettingsCase
         var samples = Samples;
         foreach (var setting in Setting.All)
         {
-            if (setting.Key is "ntfyTopic" or "ntfyServer" or Setting.OpenAtLogin ||
+            if (KitSettings.Unavailable.Contains(setting.Key) || setting.Key is "ntfyTopic" or "ntfyServer" or Setting.OpenAtLogin ||
                 (!KitSettings.Keys.Contains(setting.Key) && !setting.Type.Same(setting.Read(new ConfigState(prefs, store.Load())), setting.DefaultValue))) continue;
             var result = Run(["settings", "set", setting.Key, samples[setting.Key]], prefs, store);
             Assert.True(result.Status == 0, $"{setting.Key}: {result.Error}");
@@ -221,7 +221,7 @@ public sealed class UpgradeQATests(ITestOutputHelper output) : SettingsCase
         var before = FreshList();
         var from = Json.Object(Json.Parse(Run(["settings", "list", "--json"], prefs, store).Output));
         var keys = from.Select(pair => pair.Key).ToValueSet();
-        var compared = keys.Where(key => key is not ("ntfyTopic" or Setting.OpenAtLogin)).Order(StringComparer.Ordinal).ToArray();
+        var compared = keys.Where(key => !KitSettings.Unavailable.Contains(key) && key is not ("ntfyTopic" or Setting.OpenAtLogin)).Order(StringComparer.Ordinal).ToArray();
         foreach (var key in compared)
             Assert.False(JsonMerge.Same(from[key], before[key]), $"{key} is the default");
         var result = RunFresh("settings", "import", file);

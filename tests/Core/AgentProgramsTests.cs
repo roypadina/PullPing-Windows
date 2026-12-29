@@ -85,6 +85,26 @@ public sealed class AgentProgramsTests : IDisposable
         }
     }
 
+    [Fact]
+    public void LinksIntoTheProjectAreExcludedIncludingPackageAndNode()
+    {
+        var project = test.Folder("project");
+        test.Folder("project", ".git");
+        var cwd = test.Folder("project", "nested");
+        var exe = test.Write("", "project", "claude.exe");
+        var bin = test.Folder("bin");
+        try { File.CreateSymbolicLink(test["bin", "claude.exe"], exe); }
+        catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows()) { return; }
+        Assert.Equal(LaunchError.ProgramNotFound("claude"), Refused(() => AgentProgram.Find(["claude"], Env(bin, project), cwd)));
+        var script = Npm("npm", "@anthropic-ai/claude-code", "claude", """{"claude":"cli.js"}""", "cli.js");
+        var node = test.Write("", "project", "node.exe");
+        File.CreateSymbolicLink(test["npm", "node.exe"], node);
+        Assert.Equal(LaunchError.ProgramNotFound("node"), Refused(() => AgentProgram.Find(["claude"], Env(test["npm"]), cwd)));
+        File.Delete(script);
+        File.CreateSymbolicLink(script, test.Write("", "project", "cli.js"));
+        Assert.Equal(LaunchError.UnsafeCommand("claude"), Refused(() => AgentProgram.Find(["claude"], Env(test["npm"]), cwd)));
+    }
+
     private static TrackedPR Pr => new("PR_1", Guid.Empty, TestSupport.T0) { Repo = "octo-org/widgets", Number = 12, Title = "Add cache", Url = new("https://github.com/octo-org/widgets/pull/12"), AuthorLogin = "bob" };
     private Automation Rule(string prompt = "x", string? session = null, AgentKind agent = AgentKind.Claude, string command = "") =>
         new("Follow up", [EventKind.Comment], test.Path, prompt, Guid.NewGuid(), TestSupport.T0) { SessionID = session, Agent = agent, AgentCommand = command };
@@ -122,8 +142,8 @@ public sealed class AgentProgramsTests : IDisposable
         var exe = test.Write("", "bin", "claude.exe");
         Assert.Equal([exe], Plan(Rule(), new() { Env = Env(test["bin"]) }).Command);
         // The folder it runs in is known here.
-        test.Write("", "codex.exe");
-        Assert.Equal(LaunchError.ProgramNotFound("codex"), Refused(() => Plan(Rule(agent: AgentKind.Codex), new() { Env = Env(test.Path) })));
+        var local = test.Write("", "codex.exe");
+        Assert.Equal([local], Plan(Rule(agent: AgentKind.Codex), new() { Env = Env(test.Path) }).Command);
     }
 
     /// <summary>Quotes count twice on the command line.</summary>

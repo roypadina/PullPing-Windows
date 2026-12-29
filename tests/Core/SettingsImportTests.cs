@@ -222,7 +222,8 @@ public sealed class SettingsImportTests : SettingsCase
     [Fact]
     public void TestAFileFromTheMacTakesBothUpdateChoicesAndSkipsUsageConsent()
     {
-        Assert.Equal(0, Run("set", KitSettings.Usage, "false").Status);
+        var usage = Run("set", KitSettings.Usage, "false");
+        Assert.Equal(KitSettings.Supports(KitSettings.Usage) ? 0 : 1, usage.Status);
         const string body = """
             "settings":{"ignoreBots":true,"app.usageData":true,"app.updateChecks":false,"app.updateInstall":true}
             """;
@@ -238,16 +239,22 @@ public sealed class SettingsImportTests : SettingsCase
         Assert.Equal(0, result.Status);
         Assert.Contains("app.usageData: left out", result.Error);
         Assert.True(Saved.IgnoreBots);
-        Assert.Equal("false", Run("get", KitSettings.Usage).Output);
-        var switches = Assert.Single(StateRequest.Pending(Dir["requests"]).Skip(before.Count)).Request.Switches!;
-        Assert.False(switches[KitSettings.Checks]);
-        Assert.True(switches[KitSettings.Install]);
+        Assert.Equal(KitSettings.Supports(KitSettings.Usage) ? "false" : "null", Run("get", KitSettings.Usage).Output);
+        var queued = StateRequest.Pending(Dir["requests"]).Skip(before.Count);
+        if (KitSettings.Supports(KitSettings.Checks))
+        {
+            var switches = Assert.Single(queued).Request.Switches!;
+            Assert.False(switches[KitSettings.Checks]);
+            Assert.True(switches[KitSettings.Install]);
+        }
+        else Assert.Empty(queued);
         Assert.Equal("no changes", Load(body).Output);
     }
 
     [Fact]
     public void KitBatchIsWithdrawnWhenPreferencesCannotBeSaved()
     {
+        if (!KitSettings.Supports(KitSettings.Checks)) return;
         Prefs = Prefs.File(Dir.Write("{", "prefs", "settings.json"));
         // The save tries to move the unreadable settings aside after it has queued the switches.
         Dir.Folder("prefs", "settings.broken.json");
@@ -262,6 +269,7 @@ public sealed class SettingsImportTests : SettingsCase
     [Fact]
     public void KitBatchLeavesOtherSettingsAloneWhenQueueCannotBeWritten()
     {
+        if (!KitSettings.Supports(KitSettings.Checks)) return;
         Dir.Write("unavailable queue", "requests");
         var result = Load("""
             "settings":{"ignoreBots":true,"app.updateChecks":false,"app.updateInstall":true,"handler.enabled":true}

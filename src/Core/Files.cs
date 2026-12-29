@@ -17,7 +17,7 @@ internal static class Files
     internal static TimeSpan Patience = TimeSpan.FromSeconds(2);
 
     /// <summary>The whole file, or null when there is none. Never stands in the way of a writer.</summary>
-    internal static byte[]? Read(string path)
+    internal static byte[]? Read(string path, TimeSpan? patience = null)
     {
         var clock = Stopwatch.StartNew();
         while (true)
@@ -30,7 +30,7 @@ internal static class Files
                 return data.ToArray();
             }
             catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return null; }
-            catch (Exception e) when (IsBusy(e) && clock.Elapsed < Patience) { Thread.Sleep(2); }
+            catch (Exception e) when (IsBusy(e) && clock.Elapsed < (patience ?? Patience)) { Thread.Sleep(2); }
         }
     }
 
@@ -108,7 +108,7 @@ internal static class Files
     }
 
     /// <summary>False: it is still there after <see cref="Patience"/>. A file that is not there counts as deleted.</summary>
-    internal static bool Delete(string path)
+    internal static bool Delete(string path, TimeSpan? patience = null)
     {
         AppHome.Guard(path);
         var clock = Stopwatch.StartNew();
@@ -122,7 +122,7 @@ internal static class Files
             catch (DirectoryNotFoundException) { return true; }
             catch (Exception e) when (IsBusy(e))
             {
-                if (clock.Elapsed >= Patience) return false;
+                if (clock.Elapsed >= (patience ?? Patience)) return false;
                 Thread.Sleep(2);
             }
         }

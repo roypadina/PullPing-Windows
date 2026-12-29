@@ -52,22 +52,31 @@ internal sealed record StateRequest(StateRequest.Actions Action, string Target, 
 
     /// <summary>Queued requests, oldest first. A file that doesn't decode is skipped and may be deleted by the app.</summary>
     internal static ValueList<(string File, StateRequest Request)> Pending(string folder, bool clean = true)
+        => Pending(folder, out _, clean);
+
+    internal static ValueList<(string File, StateRequest Request)> Pending(string folder, out bool complete, bool clean = false)
     {
+        complete = true;
         string[] files;
         try { files = Directory.GetFiles(folder); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }  // no folder: nothing was ever queued
+        catch (DirectoryNotFoundException) when (!File.Exists(folder)) { return []; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { complete = false; return []; }
         var all = new List<(string, StateRequest)>();
         foreach (var file in files.Where(x => x.EndsWith(".json", StringComparison.Ordinal)).OrderBy(x => Path.GetFileName(x), StringComparer.Ordinal))
         {
-            try { if (Files.Read(file) is { } data) all.Add((file, FromJson(Json.Parse(data)))); }
+            try
+            {
+                if (Files.Read(file, TimeSpan.Zero) is { } data) all.Add((file, FromJson(Json.Parse(data))));
+                else complete = false;
+            }
             catch (Exception e) when (e is DecodeException or ArgumentException)
             {
-                if (!clean) continue;
+                if (!clean) { complete = false; continue; }
                 EventLog.Error("requests", $"unreadable request {Path.GetFileName(file)}");
-                try { Files.Delete(file); }
-                catch (Exception trouble) when (trouble is IOException or UnauthorizedAccessException) { }
+                try { complete &= Files.Delete(file, TimeSpan.Zero); }
+                catch (Exception trouble) when (trouble is IOException or UnauthorizedAccessException) { complete = false; }
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { if (clean) EventLog.Error("requests", $"request {Path.GetFileName(file)} is busy", e); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { complete = false; if (clean) EventLog.Error("requests", $"request {Path.GetFileName(file)} is busy", e); }
         }
         return all.ToValueList();
     }

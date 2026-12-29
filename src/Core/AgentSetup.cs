@@ -125,8 +125,9 @@ internal static class AgentSetup
     {
         try
         {
-            var line = AgentProgram.Find(["claude", .. arguments], env);
-            var info = StartedProgram.Info(line, Environment.CurrentDirectory, env);
+            var cwd = Environment.CurrentDirectory;
+            var line = AgentProgram.Find(["claude", .. arguments], env, cwd);
+            var info = StartedProgram.Info(line, cwd, env);
             info.CreateNoWindow = true;
             info.RedirectStandardInput = true;
             info.RedirectStandardOutput = true;

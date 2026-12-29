@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Globalization;
+using System.Text.Json.Nodes;
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
@@ -73,15 +75,24 @@ internal sealed class KitParts : IDisposable
         // The setup's news first: a version that failed must not install itself again.
         if (outcome is not null) await Updater.ApplyOutcome(outcome);
         if (host.IsEnding) return;
+        store.KitReceipts = kept.Node(KitSettings.Applied) as JsonObject ?? [];
+        store.SupportsKitSetting = key => KitSettings.Keys.Contains(key) && (key == KitSettings.Usage ? Usage.HasEndpoint : App.CanUpdate);
         store.ApplyKitSettings = switches => ApplySettings(App, kept, Updater, Usage, switches);
-        while (!store.TakeSettingsRequests())
+        store.SaveKitReceipts = receipts =>
+        {
+            var saved = KitSettings.Read(App.DataFolder);
+            if (saved is not null && JsonNode.DeepEquals(saved[KitSettings.Applied], receipts)) return true;
+            kept.Set(KitSettings.Applied, receipts.DeepClone());
+            return JsonNode.DeepEquals(KitSettings.Read(App.DataFolder)?[KitSettings.Applied], receipts);
+        };
+        var wait = Stopwatch.StartNew();
+        while (!store.TakeSettingsRequests() && wait.Elapsed < TimeSpan.FromSeconds(5))
         {
             await Task.Delay(50);
             if (host.IsEnding) return;
         }
         if (kept.Flag(KitSettings.Ready) != true) kept.Set(KitSettings.Ready, true);
         Updater.Start();
-        Usage.Start(now);
         Guide.Start(ranBefore, silent);
         SendUsage();
         quarter.Start();
@@ -208,8 +219,12 @@ internal sealed class KitParts : IDisposable
 
     private void SendUsage()
     {
-        if (store.TakeSettingsRequests())
-            _ = Usage.SendIfDueAsync(DateTimeOffset.UtcNow, kept.Date(InstalledKey));
+        var ready = store.TakeSettingsRequests();
+        quarter.Interval = ready ? TimeSpan.FromMinutes(15) : TimeSpan.FromSeconds(1);
+        if (!ready) return;
+        var now = DateTimeOffset.UtcNow;
+        Usage.Start(now);
+        _ = Usage.SendIfDueAsync(now, kept.Date(InstalledKey));
     }
 
     public void Dispose()

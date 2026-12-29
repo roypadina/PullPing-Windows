@@ -7,7 +7,7 @@ namespace PullPing;
 internal static class KitSettings
 {
     internal const string Usage = "app.usageData", Checks = "app.updateChecks", Install = "app.updateInstall";
-    internal const string Ready = "pullping.settingsReady", UsageState = "usage.state";
+    internal const string Ready = "pullping.settingsReady", UsageState = "usage.state", Applied = "pullping.settingsApplied";
 
     internal static readonly ValueList<string> Keys = [Usage, Checks, Install];
 
@@ -31,8 +31,10 @@ internal static class KitSettings
 
     internal static bool Supports(string key) => key == Usage ? HasUsage : HasUpdates;
 
-    internal static ValueSet<string> Unavailable(JsonObject? kit) =>
-        Json.AsFlag(kit?[Ready]) == true ? Keys.Where(key => !Supports(key)).ToValueSet() : [];
+    internal static ValueSet<string> Unavailable => Keys.Where(key => !Supports(key)).ToValueSet();
+
+    internal static bool WasApplied(JsonObject? receipts, string file, string key) =>
+        receipts?[Path.GetFileName(file)] is JsonArray keys && Json.Texts(keys).Contains(key);
 
     internal static JsonObject? Read(string folder, string file = "kit.json") => Read(folder, file, out _);
 

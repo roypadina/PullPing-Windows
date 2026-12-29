@@ -66,14 +66,63 @@ public sealed class StoreConfigTests
         Assert.True(store.TakeSettingsRequests());
         Assert.Equal(2, StateRequest.Pending(places.Requests).Count);
         var tries = 0;
+        var applications = 0;
+        store.SupportsKitSetting = _ => true;
+        store.SaveKitReceipts = _ => ++tries >= 2;
         store.ApplyKitSettings = switches =>
         {
             Assert.Equal(ValueMap.Of((KitSettings.Usage, false), (KitSettings.Checks, false)), switches);
-            return ++tries == 2;
+            applications++;
         };
         Assert.True(store.TakeSettingsRequests());
         Assert.Equal(2, StateRequest.Pending(places.Requests).Count);
         Assert.True(store.TakeSettingsRequests());
+        Assert.Empty(StateRequest.Pending(places.Requests));
+        Assert.Equal(1, applications);
+    }
+
+    [Fact]
+    public void UnreadableQueueOrHeldLockBlocksTheUsageCheck()
+    {
+        using var folder = new TestFolder();
+        var places = StoreFiles.In(folder.Path);
+        var store = new Store(new StateStore(null), [], new(), places);
+        store.ApplyKitSettings = _ => { };
+        Assert.True(store.TakeSettingsRequests());
+        folder.Write("not a directory", "requests");
+        Assert.False(store.TakeSettingsRequests());
+        File.Delete(places.Requests);
+        new StateRequest(StateRequest.Actions.KitSettings, "", DateTimeOffset.UtcNow,
+            Switches: ValueMap.Of((KitSettings.Usage, false))).Enqueue(places.Requests);
+        using (StateRequest.TryLockSettings(places.Requests, TimeSpan.Zero))
+            Assert.False(store.TakeSettingsRequests());
+        Assert.True(store.TakeSettingsRequests());
+    }
+
+    [Fact]
+    public void ADeferredSwitchSurvivesRestartWithoutReplayingTheAppliedChoice()
+    {
+        using var folder = new TestFolder();
+        var places = StoreFiles.In(folder.Path);
+        var request = new StateRequest(StateRequest.Actions.KitSettings, "", DateTimeOffset.UtcNow,
+            Switches: ValueMap.Of((KitSettings.Usage, true), (KitSettings.Checks, false)));
+        request.Enqueue(places.Requests);
+        var store = new Store(new StateStore(null), [], new(), places)
+        {
+            SupportsKitSetting = key => key == KitSettings.Usage,
+            ApplyKitSettings = switches => Assert.True(Assert.Single(switches).Value),
+            SaveKitReceipts = _ => true,
+        };
+        Assert.True(store.TakeSettingsRequests());
+        Assert.Single(StateRequest.Pending(places.Requests));
+        var next = new Store(new StateStore(null), [], new(), places)
+        {
+            KitReceipts = store.KitReceipts,
+            SupportsKitSetting = _ => true,
+            ApplyKitSettings = switches => Assert.Equal(ValueMap.Of((KitSettings.Checks, false)), switches),
+            SaveKitReceipts = _ => true,
+        };
+        Assert.True(next.TakeSettingsRequests());
         Assert.Empty(StateRequest.Pending(places.Requests));
     }
 

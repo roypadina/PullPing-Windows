@@ -26,9 +26,13 @@ internal static class AgentProgram
         var name = command.Count > 0 ? command[0] : "";
         var found = Locate(name, env, cwd) ?? throw LaunchError.ProgramNotFound(name);
         if (!IsProgram(found)) return [.. Packaged(found, env, cwd) ?? throw LaunchError.UnsafeCommand(name), .. command.Skip(1)];
-        if (HandsOn(found)) throw LaunchError.UnsafeCommand(name, shell: true);
+        var real = SafeFile(found, Explicit(name, env) ? [] : Excluded(cwd, env)) ?? throw LaunchError.ProgramNotFound(name);
+        if (!IsProgram(real) || HandsOn(found, real)) throw LaunchError.UnsafeCommand(name, shell: true);
         return [found, .. command.Skip(1)];
     }
+
+    private static bool Explicit(string name, IReadOnlyDictionary<string, string> env) =>
+        Paths.IsAbsolute(Paths.Expand(Paths.FromGitBash(name), Paths.Home(env)));
 
     /// <summary>The program of this word of a command line is a shell.</summary>
     internal static bool IsShell(string word) => Shells.Contains(NameOf(word), StringComparer.OrdinalIgnoreCase);
@@ -36,12 +40,40 @@ internal static class AgentProgram
     private static string NameOf(string program) => Path.GetFileNameWithoutExtension(Paths.Parts(program).LastOrDefault() ?? "");
 
     /// <summary>It, or the program it is a link to, reads its arguments once more as commands.</summary>
-    private static bool HandsOn(string program)
+    private static bool HandsOn(string program, string real) =>
+        new[] { program, real }.Any(x => IsShell(x) || Fronts.Contains(NameOf(x), StringComparer.OrdinalIgnoreCase));
+
+    private static string[] Excluded(string? cwd, IReadOnlyDictionary<string, string> env)
     {
-        var real = program;
-        try { real = File.ResolveLinkTarget(program, returnFinalTarget: true)?.FullName ?? program; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }  // Windows cannot start it either
-        return new[] { program, real }.Any(x => IsShell(x) || Fronts.Contains(NameOf(x), StringComparer.OrdinalIgnoreCase));
+        if (cwd is null) return [];
+        var current = Path.GetFullPath(cwd);
+        var real = AppHome.Resolved(current);
+        var home = Paths.Home(env);
+        var realHome = AppHome.Resolved(home);
+        return new[] { current, real, ProjectRoot(current), ProjectRoot(real) }
+            .Where(dir => !Paths.Inside(home, dir) && !Paths.Inside(realHome, dir)).ToArray();
+
+        static string ProjectRoot(string path)
+        {
+            for (var dir = new DirectoryInfo(path); dir is not null; dir = dir.Parent)
+            {
+                var git = Path.Combine(dir.FullName, ".git");
+                if (Directory.Exists(git) || File.Exists(git)) return dir.FullName;
+            }
+            return path;
+        }
+    }
+
+    private static string? SafeFile(string path, string[] excluded)
+    {
+        try
+        {
+            path = Path.GetFullPath(path);
+            if (excluded.Any(dir => Paths.Inside(path, dir)) || !File.Exists(path)) return null;
+            var real = AppHome.Resolved(path);
+            return File.Exists(real) && !excluded.Any(dir => Paths.Inside(real, dir)) ? real : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
     }
 
     /// <summary>
@@ -56,16 +88,10 @@ internal static class AgentProgram
         if (Paths.IsAbsolute(name)) folders = [""];
         else if (name.IndexOfAny(['/', '\\', ':']) >= 0) return null;
         else
-        {
-            var at = cwd is null ? null : Path.GetFullPath(cwd);
-            var clone = at is null ? null : RepoIndex.Inspect(at)?.Path;
-            // Some keep their own folder in git: their programs are in there.
-            if (clone is not null && Paths.Inside(Paths.Home(env), clone)) clone = null;
-            folders = (Paths.Variable(env, "PATH") ?? "").Split(Path.PathSeparator).Select(x => x.Trim().Trim('"')).Where(Paths.IsAbsolute).Select(Path.GetFullPath)
-                .Where(x => (at is null || !Paths.Same(x, at)) && (clone is null || !Paths.Inside(x, clone))).ToList();
-        }
+            folders = (Paths.Variable(env, "PATH") ?? "").Split(Path.PathSeparator).Select(x => x.Trim().Trim('"')).Where(Paths.IsAbsolute);
+        var excluded = Paths.IsAbsolute(name) ? [] : Excluded(cwd, env);
         IEnumerable<string> endings = Extensions.Contains(Path.GetExtension(name), StringComparer.OrdinalIgnoreCase) ? [""] : OperatingSystem.IsWindows() ? Extensions : ["", .. Extensions];
-        return endings.SelectMany(_ => folders, (ending, folder) => Path.Combine(folder, name + ending)).FirstOrDefault(File.Exists) is { } file ? Path.GetFullPath(file) : null;
+        return endings.SelectMany(_ => folders, (ending, folder) => Path.Combine(folder, name + ending)).FirstOrDefault(path => SafeFile(path, excluded) is not null) is { } file ? Path.GetFullPath(file) : null;
     }
 
     /// <summary>On a Mac (tests) a program has no ending.</summary>
@@ -79,23 +105,26 @@ internal static class AgentProgram
     private static ValueList<string>? Packaged(string file, IReadOnlyDictionary<string, string> env, string? cwd)
     {
         if (!Path.GetExtension(file).Equals(".cmd", StringComparison.OrdinalIgnoreCase)) return null;
+        var excluded = Excluded(cwd, env);
         var folder = Path.GetDirectoryName(file)!;
         var name = Path.GetFileNameWithoutExtension(file).ToLowerInvariant();
         foreach (var package in Packages)
         {
             var home = Path.GetFullPath(Path.Combine(folder, "node_modules", package));
-            var about = Path.Combine(home, "package.json");
-            if (!File.Exists(about) || Json.TryParse(File.ReadAllBytes(about)) is not { } json || Json.AsText(json.At("name")) != package ||
+            var realHome = AppHome.Resolved(home);
+            var about = SafeFile(Path.Combine(home, "package.json"), excluded);
+            if (about is null || !Paths.Inside(about, realHome) || Json.TryParse(File.ReadAllBytes(about)) is not { } json || Json.AsText(json.At("name")) != package ||
                 Json.AsText(json.At("bin").At(name)) is not { } entry) continue;
             var script = Path.GetFullPath(Path.Combine(home, entry));
-            if (!Paths.Inside(script, home) || !File.Exists(script)) continue;
-            var ending = Path.GetExtension(script).ToLowerInvariant();
-            if (ending == ".exe") return [script];
+            if (!Paths.Inside(script, home) || SafeFile(script, excluded) is not { } realScript || !Paths.Inside(realScript, realHome)) continue;
+            var ending = Path.GetExtension(realScript).ToLowerInvariant();
+            if (ending == ".exe" && !HandsOn(script, realScript)) return [realScript];
             if (ending is not (".js" or ".mjs" or ".cjs")) continue;
             var beside = Path.Combine(folder, "node.exe");
-            var node = File.Exists(beside) ? beside : Locate("node", env, cwd);
-            if (node is null || !IsProgram(node)) throw LaunchError.ProgramNotFound("node");
-            return HandsOn(node) ? throw LaunchError.UnsafeCommand("node", shell: true) : [node, script];
+            var node = SafeFile(beside, excluded) is not null ? beside : Locate("node", env, cwd);
+            if (node is null || !IsProgram(node) || SafeFile(node, excluded) is not { } realNode || !IsProgram(realNode))
+                throw LaunchError.ProgramNotFound("node");
+            return HandsOn(node, realNode) ? throw LaunchError.UnsafeCommand("node", shell: true) : [realNode, realScript];
         }
         return null;
     }
