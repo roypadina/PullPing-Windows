@@ -18,7 +18,7 @@ public sealed class ReportDraftTests
         var store = Fixtures.SampleStore();
         var file = Path.Combine(AppHome.Folder, "report-draft.json");
         File.Delete(file);
-        using var first = new KitParts(Application.Current, null!, store, preview: false);
+        using var first = new KitParts(Application.Current, new(Application.Current, ""), store, preview: false);
         var form = Form(first);
         Field(form, "Title").Text = "The number stays at zero";
         Field(form, "Details").Text = "שלום 👋\nsecond line";
@@ -26,7 +26,7 @@ public sealed class ReportDraftTests
         await Until(() => File.Exists(file));
 
         // The first one has not ended: a crash.
-        using (var next = new KitParts(Application.Current, null!, store, preview: false))
+        using (var next = new KitParts(Application.Current, new(Application.Current, ""), store, preview: false))
         {
             Assert.Equal((FeedbackKind.Bug, "The number stays at zero", "שלום 👋\nsecond line", false), next.Cards.Report.Draft);
             var again = Form(next);
