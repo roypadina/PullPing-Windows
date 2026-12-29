@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 using System.Text;
 using PullPing;
 
@@ -9,6 +11,7 @@ internal static class Program
         var hook = args is ["live", "hook", ..];
         try
         {
+            if (args is ["agent-run", ..] or ["live", "listen", ..]) LoadEverything();
             Console.InputEncoding = new UTF8Encoding(false);
             Console.OutputEncoding = new UTF8Encoding(false);
             var env = Paths.Environment;
@@ -26,6 +29,24 @@ internal static class Program
             Console.Error.WriteLine($"pullping: unexpected error ({e.GetType().Name})");
             return 1;
         }
+    }
+
+    /// <summary>
+    /// For what runs as long as an agent does. This one file holds .NET too, and .NET reads each part from the file's path when it is first needed. An update
+    /// of the app moves the file away: from then on every part that is not loaded yet would be missing.
+    /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "A part that trimming took out is not needed: the catch skips it.")]
+    private static void LoadEverything()
+    {
+        var seen = new HashSet<string>();
+        var open = new Stack<Assembly>([Assembly.GetExecutingAssembly()]);
+        while (open.TryPop(out var assembly))
+            foreach (var name in assembly.GetReferencedAssemblies())
+            {
+                if (!seen.Add(name.FullName)) continue;
+                try { open.Push(Assembly.Load(name)); }
+                catch (Exception e) when (e is IOException or BadImageFormatException) { }
+            }
     }
 
     private static async Task<CliResult> Dispatch(string[] args, IReadOnlyDictionary<string, string> env)
