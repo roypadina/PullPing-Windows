@@ -11,3 +11,4 @@ pin `external/PullPing` has passed one. States: `to do`, `done` and the commit h
 | News that is over is not new, and the panel says where the rest is | `d880742` | 2026-12-28 | done `d72b490` |
 | A team's review request is told once with two accounts | `c021964` | 2026-12-29 | done `78f7b67` |
 | Two accounts: a direct request is always told, and an item leaves an account that is off | `70a65a0` | 2026-12-29 | done `091d2b2` |
+| Version numbers and release texts of 0.19.0 | `6a0b6ae` | 2026-12-29 | not for Windows: only the Mac app's version, texts and pictures |
