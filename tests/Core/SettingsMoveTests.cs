@@ -58,7 +58,10 @@ public sealed class SettingsMoveTests
         Assert.False(prefs.Accounts[0].Enabled);
         Assert.False(store.Load().Background.Enabled);
         Assert.False(prefs.Flag(DefaultsKey.ShowMenuBarIcon));
-        Assert.Single(StateRequest.Pending(folder["requests"]));
+        var waiting = StateRequest.Pending(folder["requests"]);
+        Assert.Single(waiting, x => x.Request.Action == StateRequest.Actions.OpenAtLogin);
+        Assert.All(waiting.Where(x => x.Request.Action == StateRequest.Actions.KitSettings),
+            x => Assert.DoesNotContain(KitSettings.Usage, x.Request.Switches!.Keys));
         Assert.Equal([localRoot], store.Load().RepoFolders.Roots);
         Assert.Equal(localRoot, store.Load().RepoFolders.Fallback);
         var installed = Assert.Single(store.Load().Automations);
@@ -75,7 +78,7 @@ public sealed class SettingsMoveTests
         Assert.DoesNotContain("imported as Ask", second.Error);
         Assert.Equal(before, folder.Text("automations.json"));
         Assert.Equal(appBefore, folder.Text("settings.json"));
-        Assert.Single(StateRequest.Pending(folder["requests"]));
+        Assert.Equal(waiting, StateRequest.Pending(folder["requests"]));
     }
 
     [Fact]

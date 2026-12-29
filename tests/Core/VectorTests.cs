@@ -408,7 +408,6 @@ public sealed class VectorTests : IDisposable
     {
         var i = Json.Object(one.Input);
         var key = Json.Text(i["key"]);
-        if (Setting.MacOnly.Contains(key)) { Assert.False(Setting.ByKey.ContainsKey(key)); return; }
         var setting = Setting.ByKey[key];
         JsonNode actual;
         if (Json.AsText(i["typed"]) is { } raw)

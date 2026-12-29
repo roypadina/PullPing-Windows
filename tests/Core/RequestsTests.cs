@@ -51,6 +51,8 @@ public sealed class RequestsTests : IDisposable
         folder.Write("[", "requests", "2-b.json");
         folder.Write("mine", "requests", "notes.txt");
         new StateRequest(StateRequest.Actions.Read, "octo-org/widgets#12", T0).Enqueue(Queue);
+        Assert.Single(StateRequest.Pending(Queue, clean: false));
+        Assert.True(folder.Has("requests", "1-a.json"));
         Assert.Single(StateRequest.Pending(Queue));
         Assert.Equal((false, false, true), (folder.Has("requests", "1-a.json"), folder.Has("requests", "2-b.json"), folder.Has("requests", "notes.txt")));
         Assert.Single(StateRequest.Pending(Queue));  // looking takes nothing away

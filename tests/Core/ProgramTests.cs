@@ -75,7 +75,8 @@ public sealed class ProgramTests
 #else
         const string configuration = "Release";
 #endif
-        var program = RepoPaths.Windows("src", "Cli", "bin", configuration, "net10.0", OperatingSystem.IsWindows() ? "pullping.exe" : "pullping");
+        var program = Environment.GetEnvironmentVariable("PULLPING_TEST_CLI")
+            ?? RepoPaths.Windows("src", "Cli", "bin", configuration, "net10.0", OperatingSystem.IsWindows() ? "pullping.exe" : "pullping");
         Assert.True(File.Exists(program), $"Build src/Cli first ({configuration}).");
         return program;
     }

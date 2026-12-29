@@ -51,6 +51,32 @@ public sealed class StoreConfigTests
         Assert.False(prefs.Changed, "taking a change in writes nothing: that could undo the next one");
     }
 
+    [Fact]
+    public void AKitSaveThatFailsKeepsTheRequestsAndRetriesTheLatestChoices()
+    {
+        using var folder = new TestFolder();
+        var places = StoreFiles.In(folder.Path);
+        var store = new Store(new StateStore(null), [], new(), places);
+        var now = DateTimeOffset.UtcNow;
+        new StateRequest(StateRequest.Actions.KitSettings, "", now,
+            Switches: ValueMap.Of((KitSettings.Usage, true), (KitSettings.Checks, false))).Enqueue(places.Requests);
+        new StateRequest(StateRequest.Actions.KitSettings, "", now,
+            Switches: ValueMap.Of((KitSettings.Usage, false))).Enqueue(places.Requests);
+
+        Assert.True(store.TakeSettingsRequests());
+        Assert.Equal(2, StateRequest.Pending(places.Requests).Count);
+        var tries = 0;
+        store.ApplyKitSettings = switches =>
+        {
+            Assert.Equal(ValueMap.Of((KitSettings.Usage, false), (KitSettings.Checks, false)), switches);
+            return ++tries == 2;
+        };
+        Assert.True(store.TakeSettingsRequests());
+        Assert.Equal(2, StateRequest.Pending(places.Requests).Count);
+        Assert.True(store.TakeSettingsRequests());
+        Assert.Empty(StateRequest.Pending(places.Requests));
+    }
+
     // The logic of the Mac's `WatchEverythingTests`: repositories at level Everything. Its agent button needs part 2 (`AgentStepTests`), its test of the open
     // Repositories page a window.
 

@@ -479,15 +479,57 @@ internal sealed partial class Store : IChanges
         PumpBackground();  // runs queued from the command line, and its cancels
     }
 
-    /// <summary>`pullping pr|repos` changes (`StateRequest`), oldest first, as their menu items do them; each file goes once applied.</summary>
+    // Set once the live kit exists. The store's earlier startup may only take the other requests.
+    internal Func<ValueMap<string, bool>, bool>? ApplyKitSettings { get; set; }
+
+    /// <summary>Queued changes, oldest first. Settings are consumed only after the CLI finishes saving its changes.</summary>
     private void ApplyRequests()
     {
         if (Places is null) return;
         foreach (var (file, request) in StateRequest.Pending(Places.Requests))
         {
+            if (request.Action is StateRequest.Actions.KitSettings or StateRequest.Actions.OpenAtLogin) continue;
             if (applied.Add(file)) Apply(request);
             if (Files.Delete(file)) applied.Remove(file);
         }
+        TakeSettingsRequests(pickUpLogin: true);
+    }
+
+    // False means a CLI transaction is still in progress. At startup, wait for it before starting the kit.
+    internal bool TakeSettingsRequests(bool pickUpLogin = false)
+    {
+        if (Places is null) return true;
+        var folder = Places.Requests;
+        bool Wants(StateRequest request) => (pickUpLogin && request.Action == StateRequest.Actions.OpenAtLogin) ||
+            (ApplyKitSettings is not null && request.Action == StateRequest.Actions.KitSettings);
+        if (!StateRequest.Pending(folder, clean: false).Any(x => Wants(x.Request))) return true;
+        using var held = StateRequest.TryLockSettings(folder, TimeSpan.FromMilliseconds(100));
+        if (held is null) return false;
+        var kit = new List<string>();
+        var switches = new Dictionary<string, bool>();
+        foreach (var (file, request) in StateRequest.Pending(folder).Where(x => Wants(x.Request)))
+        {
+            if (request.Switches is { } choices)
+            {
+                kit.Add(file);
+                foreach (var (key, on) in choices) switches[key] = on;
+            }
+            else
+            {
+                if (!applied.Contains(file)) { Apply(request); applied.Add(file); }
+                if (Files.Delete(file)) applied.Remove(file);
+            }
+        }
+        // Only the latest choice per switch should reach the kit, even if an earlier save failed.
+        if (kit.Count > 0)
+        {
+            var saved = ApplyKitSettings!(switches.ToValueMap());
+            Touch();
+            if (saved)
+                foreach (var file in kit)
+                    if (!Files.Delete(file)) break;
+        }
+        return true;
     }
 
     private void Apply(StateRequest request)

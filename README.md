@@ -81,6 +81,11 @@ PullPing adds `pullping` to your user PATH on its first start. Open a new termin
 `pullping --help` for commands to manage rules, hooks, linked sessions and settings.
 `pullping setup guide` walks through automation setup.
 
+Use `pullping settings describe` to see the current values and their defaults.
+The app applies `app.usageData`, `app.updateChecks` and `app.updateInstall` while
+running or at its next start. `settings get` shows the latest queued choice.
+These switches read as `null` when the running build lacks the feature.
+
 To connect running Claude Code sessions, install the bundled plugin from
 **Settings → Automations** or run `pullping setup install --claude`. Restart open
 sessions so they load the plugin. Its hooks and monitor deliver activity to linked
@@ -111,6 +116,9 @@ The Mac launchers are unavailable. On Windows, choose the default terminal,
 Windows Terminal or a custom command. **Open Without Showing** opens the default
 terminal minimized. Windows Terminal always shows its window, and a custom command
 controls how its own window opens.
+
+Windows settings exports omit `app.usageData`, and imports skip it, so usage
+consent stays on the PC where the user chose it.
 
 ## Privacy
 

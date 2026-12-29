@@ -14,8 +14,6 @@ internal sealed partial record Setting(string Key, SettingType Type, string Help
     internal static ValueList<Setting> All { get; } = Catalog.SelectMany(x => x.Settings).ToValueList();
     internal static ValueMap<string, Setting> ByKey { get; } = All.ToValueMap(x => x.Key, x => x);
     internal static readonly ValueList<string> SwitchKeys = [DefaultsKey.ShowMenuBarIcon, DefaultsKey.OpenAtLogin];
-    /// <summary>The Mac app's own: a file from there has them, and there is nothing here they could switch.</summary>
-    internal static readonly ValueList<string> MacOnly = ["app.usageData", "app.updateChecks", "app.updateInstall"];
     internal const string OpenAtLogin = "app.openAtLogin";
 
     internal bool InFile => Covers.Any(x => !x.StartsWith("AppSettings.", StringComparison.Ordinal) && !x.StartsWith("defaults.", StringComparison.Ordinal));
@@ -90,7 +88,8 @@ internal sealed partial class ConfigState
 {
     internal JsonObject App { get; set; } = new AppSettings().ToJson();
     internal AutomationFile File { get; set; } = new();
-    internal ValueMap<string, bool> Switches { get; set; } = ValueMap.Of((DefaultsKey.OpenAtLogin, false));
+    internal ValueMap<string, bool> Switches { get; set; } = ValueMap.Of((DefaultsKey.OpenAtLogin, false), (KitSettings.Usage, true), (KitSettings.Checks, true), (KitSettings.Install, false));
+    internal ValueSet<string> Unavailable { get; set; } = [];
     internal ValueList<Account> Accounts { get; set; } = [];
 
     internal ConfigState() { }
@@ -103,7 +102,7 @@ internal sealed partial class ConfigState
         Accounts = prefs.Accounts;
     }
 
-    internal ConfigState Copy() => new() { App = (JsonObject)Json.Copy(App)!, File = File with { }, Switches = Switches, Accounts = Accounts };
+    internal ConfigState Copy() => new() { App = (JsonObject)Json.Copy(App)!, File = File with { }, Switches = Switches, Accounts = Accounts, Unavailable = Unavailable };
 }
 
 /// <param name="By">Who writes, for automations' provenance.</param>
@@ -360,6 +359,11 @@ internal sealed partial record Setting
                 state => state.Switches.Find(defaultsKey) is { } on ? on : fallback is { } standard ? standard : null,
                 (state, value, _) => state.Switches = Json.AsFlag(value) is { } on ? state.Switches.SetItem(defaultsKey, on) : state.Switches.Remove(defaultsKey));
 
+        private void Kit(string key, string property, string help) =>
+            Add(key, new SettingType.Flag(), help, $"defaults.{property}",
+                state => state.Switches.Find(key) is { } on ? on : null,
+                (state, value, _) => state.Switches = state.Switches.SetItem(key, Json.Flag(value)));
+
         private static SettingType.Rule Repo(bool wildcards) => (raw, _) =>
         {
             var (patterns, rejected) = IssueWatch.Parse(raw, wildcards);
@@ -489,6 +493,9 @@ internal sealed partial record Setting
             App("retentionDays", new SettingType.Number(AppSettings.RetentionOptions), "Days merged and closed items stay listed.");
             App("activityDays", new SettingType.Number(AppSettings.ActivityOptions), "Days the activity log keeps.");
             App("singleKeyShortcuts", new SettingType.Flag(), "O, U, M, D and R without Ctrl in a focused list.");
+            Kit(KitSettings.Usage, "usageDataEnabled", "Share anonymous usage data once a day. The user's choice: change it only when asked.");
+            Kit(KitSettings.Checks, "SUEnableAutomaticChecks", "Look for a new version of PullPing once a day.");
+            Kit(KitSettings.Install, "SUAutomaticallyUpdate", "Download and install a new version without asking.");
         }
 
         private void Automations()

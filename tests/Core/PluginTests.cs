@@ -45,14 +45,27 @@ public sealed class PluginTests
     }
 
     [Fact]
-    public void TheSkillIsTheMacsButForWindowsWords()
+    public void TheSkillKeepsTheMacInstructionsAndDocumentsWindowsSettings()
     {
         var skill = Mac("skills", "pullping", "SKILL.md")
             .Replace($"[PullPing]({MacRepo})", $"[PullPing]({WindowsRepo})", StringComparison.Ordinal);
         var (mac, pc) = (Text.Lines(skill), Text.Lines(Pc("skills", "pullping", "SKILL.md")));
-        Assert.StartsWith("- Told that the PullPing monitor stopped:", Assert.Single(mac.Except(pc)), StringComparison.Ordinal);
-        Assert.Collection(pc.Except(mac), x => Assert.Contains("$env:CLAUDE_CODE_SESSION_ID", x, StringComparison.Ordinal),
-            x => Assert.StartsWith("- Told that the PullPing monitor stopped: run `pullping live status` first.", x, StringComparison.Ordinal));
+        Assert.Collection(mac.Except(pc),
+            x => Assert.StartsWith("- Told that the PullPing monitor stopped:", x, StringComparison.Ordinal),
+            x => Assert.StartsWith("- `import` applies the whole file or nothing;", x, StringComparison.Ordinal));
+        Assert.Collection(pc.Except(mac),
+            x => Assert.Contains("$env:CLAUDE_CODE_SESSION_ID", x, StringComparison.Ordinal),
+            x => Assert.StartsWith("- Told that the PullPing monitor stopped: run `pullping live status` first.", x, StringComparison.Ordinal),
+            x => Assert.Equal("On Windows, changes to `app.usageData`, `app.updateChecks` and `app.updateInstall`", x),
+            x => Assert.Equal("wait until the next start when the app is closed. Reads show the latest queued choice.", x),
+            x => Assert.StartsWith("Windows PowerShell 5.1 needs stop-parsing", x, StringComparison.Ordinal),
+            x => Assert.Equal("```powershell", x),
+            x => Assert.StartsWith("pullping --% settings set updateKindsByRepo", x, StringComparison.Ordinal),
+            x =>
+            {
+                Assert.Contains("Ask before changing `app.usageData`, `app.updateChecks` or `app.updateInstall`.", x, StringComparison.Ordinal);
+                Assert.Contains("export and import skip `app.usageData`", x, StringComparison.Ordinal);
+            });
         Assert.DoesNotContain("Mac", string.Join("\n", pc).Replace("macOS", "", StringComparison.Ordinal), StringComparison.Ordinal);
     }
 

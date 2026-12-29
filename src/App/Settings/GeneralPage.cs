@@ -44,8 +44,10 @@ internal static class GeneralPage
         var support = Button("Support on Ko-fi ☕", store.Windows.Support, "Open ko-fi.com in the browser");
         var about = new PDGroup("About", new PDBlock(new PDFlow(8, version, welcome, support)));
         List<UIElement> groups = [startup, inbox, tracking];
-        if (usage is not null && UsageSettings.Group(usage, Never, owner) is { } shared) groups.Add(shared);  // a build without a relay sends nothing, so no switch either
-        if (updater is not null) groups.Add(UpdateSettings.Group(updater));
+        if (usage is { HasEndpoint: true })
+            groups.Add(new Live<bool>(store, () => usage.Enabled, _ => UsageSettings.Group(usage, Never, owner)!));
+        if (updater is not null)
+            groups.Add(new Live<(bool, bool)>(store, () => (updater.CheckAutomatically, updater.InstallAutomatically), _ => UpdateSettings.Group(updater)));
         return new PDPane([.. groups, new PDGroup("Guide", new PDBlock(guide)), about]);
     }
 

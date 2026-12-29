@@ -68,6 +68,12 @@ internal sealed class Prefs
         }
     }
 
+    // Files are replaced whole. A preview can read a snapshot without creating a lock file.
+    internal Prefs Snapshot()
+    {
+        lock (gate) return new(null, null, Load() ?? []);
+    }
+
     internal void Locked(Action body) => Locked(() => { body(); return true; });
 
     /// <summary>

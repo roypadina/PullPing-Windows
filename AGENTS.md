@@ -12,6 +12,10 @@ tests/AppModel/bin/Debug/net10.0/PullPing.AppModel.Tests.exe
 tests/Windows/bin/Debug/net10.0-windows10.0.19041.0/PullPing.Windows.Tests.exe
 ```
 
+The Agents workflow runs `tests/Agents/agents.ps1` on Windows with PowerShell 7.
+It tests commands in four shells and installs the bundled plugin in a temporary
+Claude Code profile.
+
 Keep the app generic. Use settings for personal setups and keep personal paths,
 account names and project folders out of code, defaults and docs.
 

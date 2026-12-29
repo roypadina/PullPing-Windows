@@ -73,11 +73,41 @@ internal sealed class KitParts : IDisposable
         // The setup's news first: a version that failed must not install itself again.
         if (outcome is not null) await Updater.ApplyOutcome(outcome);
         if (host.IsEnding) return;
+        store.ApplyKitSettings = switches => ApplySettings(App, kept, Updater, Usage, switches);
+        while (!store.TakeSettingsRequests())
+        {
+            await Task.Delay(50);
+            if (host.IsEnding) return;
+        }
+        if (kept.Flag(KitSettings.Ready) != true) kept.Set(KitSettings.Ready, true);
         Updater.Start();
         Usage.Start(now);
         Guide.Start(ranBefore, silent);
         SendUsage();
         quarter.Start();
+    }
+
+    internal static bool ApplySettings(KitApp app, KitStore kept, Updater updater, UsageData usage, ValueMap<string, bool> switches)
+    {
+        bool Supports(string key) => key == KitSettings.Usage ? usage.HasEndpoint : app.CanUpdate;
+        var wanted = KitSettings.Keys.Where(key => switches.ContainsKey(key) && Supports(key))
+            .Select(key => (Key: key, Value: switches[key])).ToArray();
+        if (wanted.Length == 0) return true;
+        foreach (var (key, on) in wanted)
+            switch (key)
+            {
+                case KitSettings.Usage: usage.Enabled = on; break;
+                case KitSettings.Checks: updater.CheckAutomatically = on; break;
+                case KitSettings.Install: updater.InstallAutomatically = on; break;
+            }
+
+        // Kit setters change memory even if the save fails. An equal Usage.Enabled setter does not
+        // save again, so retry the kit's write when the file still doesn't hold the choices.
+        var saved = KitSettings.Read(app.DataFolder);
+        if (wanted.All(x => KitSettings.Saved(x.Key, x.Value, saved))) return true;
+        kept.Set(KitSettings.Ready, true);
+        saved = KitSettings.Read(app.DataFolder);
+        return wanted.All(x => KitSettings.Saved(x.Key, x.Value, saved));
     }
 
     /// <summary>After another version ran here last: the setup, or a way back.</summary>
@@ -176,10 +206,15 @@ internal sealed class KitParts : IDisposable
         Cards.OpenTip();
     }
 
-    private void SendUsage() => _ = Usage.SendIfDueAsync(DateTimeOffset.UtcNow, kept.Date(InstalledKey));
+    private void SendUsage()
+    {
+        if (store.TakeSettingsRequests())
+            _ = Usage.SendIfDueAsync(DateTimeOffset.UtcNow, kept.Date(InstalledKey));
+    }
 
     public void Dispose()
     {
+        store.ApplyKitSettings = null;
         quarter.Stop();
         CancelCard();
         facts.Unsettled -= CancelCard;

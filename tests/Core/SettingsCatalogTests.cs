@@ -40,6 +40,7 @@ public abstract class SettingsCase : IDisposable
                 ["app.menuBarIcon"] = "false", ["badgeMode"] = "allUnread", ["badgeReasons"] = "to review", ["menuBarDot"] = "false",
                 ["ntfyServer"] = "https://ntfy.example.org", ["ntfyTopic"] = "team-prs", ["phoneMine"] = "merged", ["phoneOthers"] = "reviewRequested,mentioned",
                 ["pollIntervalMinutes"] = "5", ["app.openAtLogin"] = "true", ["inboxLayout"] = "perAccount", ["markReadSeconds"] = "-1",
+                ["app.usageData"] = "false", ["app.updateChecks"] = "false", ["app.updateInstall"] = "true",
                 ["retentionDays"] = "7", ["activityDays"] = "90", ["singleKeyShortcuts"] = "false",
                 ["automations.enabled"] = "false", ["automations.focus"] = "show",
                 ["autoRunsPerPoll"] = "5", ["automations.folders"] = $"~/clones,{Dir.Path}", ["automations.fallback"] = "~/clones",
@@ -90,7 +91,8 @@ public sealed class SettingsCatalogTests : SettingsCase
         foreach (var setting in Setting.All)
         {
             Assert.True(defaults.ContainsKey(setting.Key), setting.Key);
-            Assert.True(setting.Type.Same(setting.DefaultValue, defaults[setting.Key]) || setting.Key == "app.openAtLogin", setting.Key);
+            var expectedDefault = KitSettings.Keys.Contains(setting.Key) && !KitSettings.Supports(setting.Key) ? null : setting.DefaultValue;
+            Assert.True(setting.Type.Same(expectedDefault, defaults[setting.Key]) || setting.Key == "app.openAtLogin", setting.Key);
         }
         SetEverything();
         var set = Flat;
@@ -118,7 +120,8 @@ public sealed class SettingsCatalogTests : SettingsCase
         foreach (var setting in Setting.All)
         {
             Assert.True(reset.ContainsKey(setting.Key), setting.Key);
-            Assert.True(setting.Type.Same(setting.DefaultValue, reset[setting.Key]), $"{setting.Key}: {reset[setting.Key]}");
+            var expectedReset = setting.Key == KitSettings.Usage ? set[setting.Key] : setting.DefaultValue;
+            Assert.True(setting.Type.Same(expectedReset, reset[setting.Key]), $"{setting.Key}: {reset[setting.Key]}");
         }
         Assert.Equal("no changes", Run("reset", "--all", "--yes").Output);
 
@@ -129,7 +132,7 @@ public sealed class SettingsCatalogTests : SettingsCase
         // What a file does not carry to another computer, and what it does not switch on.
         foreach (var key in SettingsImportTests.NotTaken) expected[key] = Json.Copy(Setting.ByKey[key].DefaultValue);
         Assert.True(JsonMerge.Same(expected, Flat));
-        Assert.Equal(Setting.All.Count - SettingsImportTests.NotTaken.Length, back.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
+        Assert.Equal(Setting.All.Count - SettingsImportTests.NotTaken.Length - 1, back.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
         Assert.Equal("no changes", Run("import", file).Output);
     }
 
@@ -298,6 +301,50 @@ public sealed class SettingsCatalogTests : SettingsCase
         Assert.Equal([StateRequest.Actions.OpenAtLogin], queued.Select(x => x.Request.Action));
         Assert.Equal(["on"], queued.Select(x => x.Request.Target));
         Assert.True(Prefs.Changed);
+    }
+
+    [Fact]
+    public void LatestWaitingKitChoiceWinsUntilTheAppSavesIt()
+    {
+        Dir.Write("""{"updates.autoCheck":true}""", "data", "kit.json");
+        Assert.Equal(0, Run("set", KitSettings.Checks, "false").Status);
+        Assert.Equal("false", Run("get", KitSettings.Checks).Output);
+        Assert.Equal(0, Run("set", KitSettings.Checks, "true").Status);
+        Assert.Equal(0, Run("set", KitSettings.Checks, "true").Status);
+        Assert.True(Json.Flag(Flat[KitSettings.Checks]));
+        Assert.True(Json.Flag(Json.Parse(Run("describe", KitSettings.Checks, "--json").Output).At(KitSettings.Checks).At("value")));
+        Assert.Equal(new[] { false, true }, StateRequest.Pending(Dir["requests"]).Select(x => x.Request.Switches![KitSettings.Checks]));
+        Assert.Null(Prefs.Get(KitSettings.Checks));
+        Assert.Contains(@"""updates.autoCheck"":true", Dir.Text("data", "kit.json"));
+    }
+
+    [Fact]
+    public void KitReaderUsesInstallerConsentAndReturnsNullForUnreadableFiles()
+    {
+        var folder = Dir.Folder("data");
+        Dir.Write("""{"usageData":false}""", "data", "setup.json");
+        Assert.False(KitSettings.Effective(KitSettings.Usage, folder, KitSettings.Read(folder)));
+        Dir.Write("{", "data", "setup.json");
+        Assert.Null(KitSettings.Effective(KitSettings.Usage, folder, KitSettings.Read(folder)));
+        Dir.Write("""{"usage.state":{"SetupRead":true,"Enabled":true},"updates.autoCheck":false}""", "data", "kit.json");
+        Assert.True(KitSettings.Effective(KitSettings.Usage, folder, KitSettings.Read(folder)));
+        if (KitSettings.Supports(KitSettings.Checks)) Assert.Equal("false", Run("get", KitSettings.Checks).Output);
+        Dir.Write("{", "data", "kit.json");
+        Assert.Equal("null", Run("get", KitSettings.Checks).Output);
+    }
+
+    [Fact]
+    public void SourceBuildRefusesKitChangesOnceTheAppHasRun()
+    {
+        Dir.Write("""{"pullping.settingsReady":true}""", "data", "kit.json");
+        foreach (var key in KitSettings.Keys.Where(key => !KitSettings.Supports(key)))
+        {
+            Assert.Equal("null", Run("get", key).Output);
+            var result = Run("set", key, "true");
+            Assert.Equal(1, result.Status);
+            Assert.Contains(Setting.UnavailableMessage(key), result.Error);
+        }
+        Assert.Empty(StateRequest.Pending(Dir["requests"]));
     }
 
     [Fact]
@@ -514,9 +561,6 @@ public sealed class SettingsCatalogTests : SettingsCase
         ["defaults.guide.newsSeenVersion"] = "guide state",
         ["defaults.guide.newsFrom"] = "guide state",
         ["defaults.guide.autoOpenedAt"] = "guide state",
-        ["defaults.usageDataEnabled"] = "the Mac app only",
-        ["defaults.SUEnableAutomaticChecks"] = "the Mac app only",
-        ["defaults.SUAutomaticallyUpdate"] = "the Mac app only",
         ["defaults.usageDataInstallID"] = "the report's random id",
         ["defaults.usageDataCounts"] = "counters",
         ["defaults.usageDataSentDay"] = "state",
@@ -593,7 +637,8 @@ public sealed class SettingsCatalogTests : SettingsCase
         Assert.Empty(Missing(names));
         Assert.Empty(covered.Union(NotSettings.Keys).Except(names));
         Assert.Empty(covered.Intersect(NotSettings.Keys));
-        Assert.Equal(Setting.SwitchKeys.Select(key => $"defaults.{key}").ToValueSet(),
+        Assert.Equal(Setting.SwitchKeys.Select(key => $"defaults.{key}").Concat(
+                ["defaults.usageDataEnabled", "defaults.SUEnableAutomaticChecks", "defaults.SUAutomaticallyUpdate"]).ToValueSet(),
             covered.Where(key => key.StartsWith("defaults.", StringComparison.Ordinal)).ToValueSet());
     }
 

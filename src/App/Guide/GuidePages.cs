@@ -59,7 +59,7 @@ internal static class GuidePages
         new()
         {
             Id = "agents", Introduced = "0.18.0", Title = "Hand a pull request to your agent",
-            Text = "Turn on Handle with Agent in Settings › Automations, and it appears on the panel’s cards, the notifications you pick and the pull request’s menu. A click starts Claude Code or Codex in a terminal, with the pull request in the prompt.",
+            Text = "Turn on Handle with Agent in Settings › Automations, and it appears on the panel’s cards, the notifications you pick and the pull request’s menu. A click starts Claude Code or Codex in a terminal, with the pull request in the prompt. Use pullping settings describe in a terminal to read settings, including update and usage data choices.",
             Picture = "The Handle with Agent switch and a notification with a Handle with Agent button.",
             Art = GuideSamples.Agents,
         },

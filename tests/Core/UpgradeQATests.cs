@@ -164,7 +164,7 @@ public sealed class UpgradeQATests(ITestOutputHelper output) : SettingsCase
         foreach (var setting in Setting.All)
         {
             if (setting.Key is "ntfyTopic" or "ntfyServer" or Setting.OpenAtLogin ||
-                !setting.Type.Same(setting.Read(new ConfigState(prefs, store.Load())), setting.DefaultValue)) continue;
+                (!KitSettings.Keys.Contains(setting.Key) && !setting.Type.Same(setting.Read(new ConfigState(prefs, store.Load())), setting.DefaultValue))) continue;
             var result = Run(["settings", "set", setting.Key, samples[setting.Key]], prefs, store);
             Assert.True(result.Status == 0, $"{setting.Key}: {result.Error}");
         }
@@ -214,23 +214,26 @@ public sealed class UpgradeQATests(ITestOutputHelper output) : SettingsCase
         Assert.Equal(0, Run(["settings", "export", file], prefs, store).Status);
         var fresh = Prefs.Memory();
         var empty = new AutomationStore(Dir["new", "automations.json"], repair: false);
-        JsonObject List(Prefs p, AutomationStore s) => Json.Object(Json.Parse(Run(["settings", "list", "--json"], p, s).Output));
-        var before = List(fresh, empty);
-        var from = List(prefs, store);
+        var freshEnv = Env;
+        freshEnv["PULLPING_REQUESTS"] = Dir["new", "requests"];
+        CliResult RunFresh(params string[] args) => AutomationCLI.Run(args, empty, freshEnv, T0, prefs: fresh);
+        JsonObject FreshList() => Json.Object(Json.Parse(RunFresh("settings", "list", "--json").Output));
+        var before = FreshList();
+        var from = Json.Object(Json.Parse(Run(["settings", "list", "--json"], prefs, store).Output));
         var keys = from.Select(pair => pair.Key).ToValueSet();
         var compared = keys.Where(key => key is not ("ntfyTopic" or Setting.OpenAtLogin)).Order(StringComparer.Ordinal).ToArray();
         foreach (var key in compared)
             Assert.False(JsonMerge.Same(from[key], before[key]), $"{key} is the default");
-        var result = Run(["settings", "import", file], fresh, empty);
+        var result = RunFresh("settings", "import", file);
         Evidence("when-import.txt", result.Output + "\n" + result.Error);
         Assert.True(result.Status == 0, result.Error);
-        var to = List(fresh, empty);
+        var to = FreshList();
         Evidence("given-list-upgraded.json", Json.Write(from, JsonStyle.Pretties));
         Evidence("then-list-imported.json", Json.Write(to, JsonStyle.Pretties));
         Assert.Equal(keys, to.Select(pair => pair.Key).ToValueSet());
         foreach (var key in compared)
         {
-            var expected = SettingsImportTests.NotTaken.Contains(key) ? before[key] : from[key];
+            var expected = key == KitSettings.Usage || SettingsImportTests.NotTaken.Contains(key) ? before[key] : from[key];
             Assert.True(JsonMerge.Same(to[key], expected), $"{key}: {to[key]} != {expected}");
         }
         static Dictionary<Guid, JsonObject> Rules(AutomationStore s) =>

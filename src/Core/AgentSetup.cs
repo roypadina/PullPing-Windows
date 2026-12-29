@@ -197,7 +197,8 @@ internal static class AgentSetup
         You are an AI coding agent (Claude Code, Codex or another) setting up PullPing's agent automations together with the
         user. PullPing is a macOS menu-bar app that tracks GitHub pull requests. Its `pullping` command changes the same
         settings as Settings → Automations and Rules, and a running app applies every change at once. Follow this guide step by step,
-        from step 0 to step 11. The commands work in PowerShell and in Git Bash.
+        from step 0 to step 11. The commands work in PowerShell and in Git Bash. Outside this guide, use `pullping settings describe`
+        to read settings such as `app.usageData`, `app.updateChecks` and `app.updateInstall`. Ask the user before changing any of them.
 
         ## Rules
 

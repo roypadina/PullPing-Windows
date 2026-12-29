@@ -83,6 +83,67 @@ public sealed class UsageReportTests
         usage.Stop();
     }
 
+    [Fact]
+    public async Task WaitingOptOutIsAppliedBeforeTheFirstReport()
+    {
+        using var folder = new TestFolder();
+        using var relay = new TcpListener(IPAddress.Loopback, 0);
+        relay.Start();
+        var now = new DateTimeOffset(2026, 12, 28, 10, 0, 0, TimeSpan.Zero);
+        var places = StoreFiles.In(folder.Path);
+        var store = new Store(new StateStore(null), [], new(), places);
+        var app = new KitApp
+        {
+            Name = "PullPing", Slug = KitParts.Slug, Repo = new(KitParts.Repository), Version = "0.18.0",
+            DataFolder = folder.Path, FeedbackEndpoint = new($"http://127.0.0.1:{((IPEndPoint)relay.LocalEndpoint).Port}"),
+        };
+        var kept = KitStore.For(app);
+        var usage = new UsageData(app, kept, 1, () => new(null, false, false));
+        usage.Start(now.AddDays(-2));
+        usage.Stop();
+        new StateRequest(StateRequest.Actions.KitSettings, "", now, Switches: ValueMap.Of((KitSettings.Usage, false))).Enqueue(places.Requests);
+
+        store.TakeSettingsRequests();
+        Assert.Single(StateRequest.Pending(places.Requests));
+        using var updater = new Updater(app, kept, new(() => null, _ => Task.CompletedTask, () => { }, action => action(), () => TimeSpan.Zero));
+        store.ApplyKitSettings = switches => KitParts.ApplySettings(app, kept, updater, usage, switches);
+        Assert.True(store.TakeSettingsRequests());
+        usage.Start(now);
+        Assert.False(await usage.SendIfDueAsync(now, null, TestContext.Current.CancellationToken));
+        Assert.False(relay.Pending());
+        Assert.False(usage.Enabled);
+        Assert.Empty(StateRequest.Pending(places.Requests));
+        Assert.True(KitSettings.Saved(KitSettings.Usage, false, KitSettings.Read(folder.Path)));
+    }
+
+    [Fact]
+    public async Task OptOutCancelsAReportWaitingForAResponse()
+    {
+        using var folder = new TestFolder();
+        using var relay = new TcpListener(IPAddress.Loopback, 0);
+        relay.Start();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        var now = new DateTimeOffset(2026, 12, 28, 10, 0, 0, TimeSpan.Zero);
+        var app = new KitApp
+        {
+            Name = "PullPing", Slug = KitParts.Slug, Repo = new(KitParts.Repository), Version = "0.18.0",
+            DataFolder = folder.Path, FeedbackEndpoint = new($"http://127.0.0.1:{((IPEndPoint)relay.LocalEndpoint).Port}"),
+        };
+        var kept = KitStore.For(app);
+        using var updater = new Updater(app, kept, new(() => null, _ => Task.CompletedTask, () => { }, action => action(), () => TimeSpan.Zero));
+        var usage = new UsageData(app, kept, 1, () => updater.ForUsageData);
+        usage.Start(now.AddDays(-2));
+        var sending = usage.SendIfDueAsync(now, null, timeout.Token);
+        using var connection = await relay.AcceptTcpClientAsync(timeout.Token);
+        using var reader = new StreamReader(connection.GetStream());
+        Assert.Equal("POST /v1/events HTTP/1.1", await reader.ReadLineAsync(timeout.Token));
+        Assert.True(KitParts.ApplySettings(app, kept, updater, usage, ValueMap.Of((KitSettings.Usage, false))));
+        Assert.False(await sending.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken));
+        Assert.False(await usage.SendIfDueAsync(now.AddDays(2), null, timeout.Token));
+        Assert.False(relay.Pending());
+    }
+
     private static async Task<string> Receive(TcpListener relay, CancellationToken token)
     {
         using var connection = await relay.AcceptTcpClientAsync(token);

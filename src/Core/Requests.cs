@@ -4,15 +4,15 @@ using System.Text.Json.Nodes;
 namespace PullPing;
 
 /// <summary>
-/// A change to tracked state from `pullping pr|repos`, or Open at Login (`pullping settings`), which only the app itself does. The app owns state.json in memory and rewrites it whole, so the CLI
+/// A change to tracked state from `pullping pr|repos`, or an app-owned switch (`pullping settings`), which only the app itself does. The app owns state.json in memory and rewrites it whole, so the CLI
 /// never writes it: it queues one file per request in `requests`, which the running app applies on its clock and deletes
 /// (at the next launch when it is not running).
 /// </summary>
 /// <param name="Target">`owner/name#n` for an item, `owner/name` for a repository, `on` or `off` for `OpenAtLogin`.</param>
 /// <param name="Snooze">`Actions.Snooze`: one of `SnoozeWords`.</param>
-internal sealed record StateRequest(StateRequest.Actions Action, string Target, DateTimeOffset At, string? Snooze = null, string By = "")
+internal sealed record StateRequest(StateRequest.Actions Action, string Target, DateTimeOffset At, string? Snooze = null, string By = "", ValueMap<string, bool>? Switches = null)
 {
-    internal enum Actions { Mute, Unmute, Snooze, Dismiss, Undismiss, Read, MuteRepo, UnmuteRepo, OpenAtLogin }
+    internal enum Actions { Mute, Unmute, Snooze, Dismiss, Undismiss, Read, MuteRepo, UnmuteRepo, OpenAtLogin, KitSettings }
 
     /// <summary>`pullping pr snooze` choices, as the pop-up's Snooze menu.</summary>
     internal static readonly ValueList<string> SnoozeWords = ["15m", "1h", "3h", "tomorrow"];
@@ -25,9 +25,18 @@ internal sealed record StateRequest(StateRequest.Actions Action, string Target, 
         var o = Json.Object(node);
         // Queued by 0.15.1 or older, where Dismiss was Hide.
         var word = o.Need("action", Json.Text) switch { "hide" => "dismiss", "unhide" => "undismiss", var other => other };
-        return new(RawValue.Parse<Actions>(word) ?? throw new DecodeException("unknown action"), o.Need("target", Json.Text), o.Need("at", Json.IsoDate), o.Read("snooze", Json.Text), o.Need("by", Json.Text));
+        var action = RawValue.Parse<Actions>(word) ?? throw new DecodeException("unknown action");
+        var switches = action == Actions.KitSettings
+            ? Json.Map(o["switches"], Json.Flag)
+            : null;
+        return new(action, o.Need("target", Json.Text), o.Need("at", Json.IsoDate), o.Read("snooze", Json.Text),
+            o.Need("by", Json.Text), switches);
     }
-    internal JsonObject ToJson() => Json.Object(("action", Action.Raw()), ("target", Target), ("snooze", Snooze), ("at", At.Iso()), ("by", By));
+    internal JsonObject ToJson() => Json.Object(("action", Action.Raw()), ("target", Target), ("snooze", Snooze), ("at", At.Iso()), ("by", By),
+        ("switches", Switches is null ? null : Json.Map(Switches, on => on)));
+
+    internal static IDisposable? TryLockSettings(string folder, TimeSpan wait) =>
+        Files.TryLock(Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)) + ".settings.lock", wait);
 
     /// <summary>The tracked items an item request names (every account's copy); none for a repository request.</summary>
     internal ValueSet<string> Ids(TrackedState state) =>
@@ -41,8 +50,8 @@ internal sealed record StateRequest(StateRequest.Actions Action, string Target, 
         return file;
     }
 
-    /// <summary>Queued requests, in the order they were queued. A file that doesn't decode is deleted; one that is only busy stays.</summary>
-    internal static ValueList<(string File, StateRequest Request)> Pending(string folder)
+    /// <summary>Queued requests, oldest first. A file that doesn't decode is skipped and may be deleted by the app.</summary>
+    internal static ValueList<(string File, StateRequest Request)> Pending(string folder, bool clean = true)
     {
         string[] files;
         try { files = Directory.GetFiles(folder); }
@@ -51,12 +60,14 @@ internal sealed record StateRequest(StateRequest.Actions Action, string Target, 
         foreach (var file in files.Where(x => x.EndsWith(".json", StringComparison.Ordinal)).OrderBy(x => Path.GetFileName(x), StringComparer.Ordinal))
         {
             try { if (Files.Read(file) is { } data) all.Add((file, FromJson(Json.Parse(data)))); }
-            catch (DecodeException)
+            catch (Exception e) when (e is DecodeException or ArgumentException)
             {
-                EventLog.Error("requests", $"unreadable request {Path.GetFileName(file)} deleted");
-                Files.Delete(file);
+                if (!clean) continue;
+                EventLog.Error("requests", $"unreadable request {Path.GetFileName(file)}");
+                try { Files.Delete(file); }
+                catch (Exception trouble) when (trouble is IOException or UnauthorizedAccessException) { }
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { EventLog.Error("requests", $"request {Path.GetFileName(file)} is busy", e); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { if (clean) EventLog.Error("requests", $"request {Path.GetFileName(file)} is busy", e); }
         }
         return all.ToValueList();
     }

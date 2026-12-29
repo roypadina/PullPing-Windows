@@ -68,6 +68,8 @@ pullping rule add --name "Fix failing CI" --on ciFailed --scope mine --repos 'oc
 ## Settings (only when the user asks)
 
 Every setting of the app and its automations is a key of `pullping settings`; a running PullPing applies a change at once.
+On Windows, changes to `app.usageData`, `app.updateChecks` and `app.updateInstall`
+wait until the next start when the app is closed. Reads show the latest queued choice.
 
 ```bash
 pullping settings describe --json      # key → {value, default, allowed, type, help}; settings list is the same for people
@@ -79,8 +81,14 @@ pullping settings export before.json   # a copy first; import before.json puts i
 pullping settings import new.json --dry-run
 ```
 
+Windows PowerShell 5.1 needs stop-parsing and escaped double quotes for the JSON example:
+
+```powershell
+pullping --% settings set updateKindsByRepo "{\"octo-org/widgets\":[\"merged\"]}" --merge
+```
+
 - Read the key first (`settings describe <key>`), change only what was asked, and tell the user old and new. A refused value changes nothing; the error names the allowed ones.
 - Updates (merged, closed, new discussions…): `updateKinds` is the checklist for every repository; a repository or `owner/*` in `updateKindsByRepo` uses its own list instead (`owner/name` wins, `[]` = none; `--remove owner/name` goes back). Comments and reviews there are for repositories at level Everything.
 - Watched repositories: the user's own (`watchOwnedIssues`) and `pullping repos watch <owner/name | owner/*>`. `trackIssues`, `trackPullRequests` and `trackDiscussions` say what is followed there. Without `--everything` only new items alert; with it (`everythingRepos`, `everythingInMine` for the user's own) every ticked event by a person does.
-- `import` applies the whole file or nothing; show the user the `--dry-run` and wait for a yes, also before `reset --all`. Ask before turning on rules that run on their own, `background.enabled`, `handler.findSessions` or `app.usageData`.
+- `import` applies the whole file or nothing; show the user the `--dry-run` and wait for a yes, also before `reset --all`. Ask before turning on rules that run on their own, `background.enabled` or `handler.findSessions`. Ask before changing `app.usageData`, `app.updateChecks` or `app.updateInstall`. On Windows, export and import skip `app.usageData`, and `reset --all` leaves it as it is.
 - Tokens, sign-in and the phone token are not reachable from here: the user sets them in the app.

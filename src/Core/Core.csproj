@@ -3,6 +3,13 @@
     <AssemblyName>PullPing.Core</AssemblyName>
     <RootNamespace>PullPing</RootNamespace>
   </PropertyGroup>
+  <!-- The CLI uses the same release properties that PadinaKit.targets reads for the WPF app. -->
+  <PropertyGroup Condition="!$([System.String]::IsNullOrWhiteSpace('$(KitUpdateFeed)')) and !$([System.String]::IsNullOrWhiteSpace('$(KitUpdateKey)'))">
+    <DefineConstants>$(DefineConstants);PULLPING_UPDATER</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="!$([System.String]::IsNullOrWhiteSpace('$(KitFeedbackEndpoint)'))">
+    <DefineConstants>$(DefineConstants);PULLPING_USAGE_DATA</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
 
     <InternalsVisibleTo Include="pullping" />

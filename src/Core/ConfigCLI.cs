@@ -18,7 +18,7 @@ internal static partial class AutomationCLI
           set <key> <value> [--merge]   replace the value; --merge adds a JSON object's entries to an object setting
           set <key> --add <a,b> | --remove <a,b>
                                         change a list setting; --remove also takes entries out of an object setting
-          reset <key> | --all --yes     back to the default, one setting or every one (rules and accounts stay)
+          reset <key> | --all --yes     back to the default, one setting or every one (rules, accounts and app.usageData stay)
           export [<file> | -]           the portable settings, the rules and which accounts are on, as one JSON file,
                                         written over an older one (- or no file: print it)
           import <file | -> [--dry-run] [--replace-rules]
@@ -46,9 +46,12 @@ internal static partial class AutomationCLI
         matched by id: updated or added, and marked as written by the command line; rules that are not in the file stay
         unless --replace-rules. An account that is not signed in here is named, not added.
         An export never holds a token, a linked session, a hook or a run, and leaves out the ntfy topic, folders, terminals
-        and commands; automatic rules are written as Ask. It prints what it left out.
+        and commands. It also leaves out app.usageData, which import skips. Automatic rules are written as Ask. An export
+        prints what it left out.
 
-        The running app reads a change at once. When you change something in the app at the same moment, both changes stay: the
+        The running app reads a change at once. app.usageData, app.updateChecks and app.updateInstall are queued for
+        the app and are applied at its next launch if it is closed. Reads show the latest queued value.
+        When you change something in the app at the same moment, both changes stay: the
         app saves only what it changed, entry by entry in lists and objects. The same entry changed on both sides takes
         the app's.
 
@@ -112,7 +115,7 @@ internal static partial class AutomationCLI
         {
             var file = settings.Any(x => x.InFile) ? store.Load() : new();
             if (store.Failure is { } failure) throw new Failure(failure);
-            return new ConfigState(prefs, file);
+            return ReadState(prefs, file, context.Env);
         });
 
         switch (command)
@@ -168,7 +171,8 @@ internal static partial class AutomationCLI
                     var changes = Change(prefs, store, context, true, (state, ctx) =>
                     {
                         foreach (var s in Setting.All)
-                            if (s.Key != Setting.OpenAtLogin || state.Switches.Find(DefaultsKey.OpenAtLogin) == true)
+                            if (s.Key != KitSettings.Usage && !state.Unavailable.Contains(s.Key) &&
+                                (s.Key != Setting.OpenAtLogin || state.Switches.Find(DefaultsKey.OpenAtLogin) == true))
                                 s.Reset(state, ctx);
                     });
                     return CliResult.Done(changes.Lines.Count == 0 ? "no changes" : string.Join("\n", changes.Lines));
@@ -247,9 +251,9 @@ internal static partial class AutomationCLI
 
     private static string SaidAfter(Setting setting, Changes changes)
     {
-        var value = setting.Key == Setting.OpenAtLogin && changes.Queued is { } queued
-            ? $"{(queued ? "true" : "false")} (queued: PullPing does it at once, or at its next launch)"
-            : ValueText(Shown(setting, changes.State));
+        var value = ValueText(Shown(setting, changes.State));
+        if ((setting.Key == Setting.OpenAtLogin && changes.Login is not null) || changes.Kit.ContainsKey(setting.Key))
+            value += " (queued: PullPing does it at once, or at its next launch)";
         return string.Join("\n", changes.Lines.Where(x => !x.StartsWith($"{setting.Key}: ", StringComparison.Ordinal)).Prepend($"{setting.Key} = {value}"));
     }
 
@@ -296,18 +300,56 @@ internal static partial class AutomationCLI
             raw is not null && setting.Type.Parse(raw) is JsonArray parsed ? parsed.Select(x => Json.AsText(x) ?? ValueText(x)) : [];
     }
 
-    internal sealed record Changes(ValueList<string> Lines, ConfigState State, bool? Queued = null);
+    private static ConfigState ReadState(Prefs prefs, AutomationFile file, IReadOnlyDictionary<string, string> env)
+    {
+        var state = new ConfigState(prefs, file);
+        var pending = StateRequest.Pending(StateRequest.DirectoryOf(env), clean: false);
+        var folder = Paths.Variable(env, AppHome.Variable) is { } named ? AppHome.FolderFrom(named) : AppHome.Folder;
+        var kit = KitSettings.Read(folder);
+        state.Unavailable = KitSettings.Unavailable(kit);
+        foreach (var key in KitSettings.Keys)
+            if (KitSettings.Supports(key) && KitSettings.Effective(key, folder, kit) is { } on)
+                state.Switches = state.Switches.SetItem(key, on);
+        foreach (var (_, request) in pending)
+        {
+            if (request.Action == StateRequest.Actions.OpenAtLogin && request.Target is "on" or "off")
+                state.Switches = state.Switches.SetItem(DefaultsKey.OpenAtLogin, request.Target == "on");
+            if (request.Switches is { } switches)
+                foreach (var (key, on) in switches)
+                    if (KitSettings.Keys.Contains(key) && !state.Unavailable.Contains(key))
+                        state.Switches = state.Switches.SetItem(key, on);
+        }
+        return state;
+    }
+
+    internal sealed record Changes(ValueList<string> Lines, ConfigState State, bool? Login, ValueMap<string, bool> Kit);
 
     /// <summary>Read and validate a single change under settings.lock, then automations.lock.</summary>
     internal static Changes Change(Prefs prefs, AutomationStore store, SettingContext context, bool inFile, Action<ConfigState, SettingContext> body, bool dryRun = false)
     {
-        string? request = null;
+        var queue = StateRequest.DirectoryOf(context.Env);
+        var requests = new List<string>();
+        IDisposable? requestLock = null;
         AutomationFile? beforeFile = null;
         AutomationFile? savedFile = null;
         var automationPath = inFile ? store.File : null;
         IDisposable? automationLock = null;
         byte[]? beforeBytes = null;
         var automationSaved = false;
+        if (dryRun)
+        {
+            if (store.Failure is { } failure) throw new Failure(failure);
+            try
+            {
+                var file = !inFile ? new() : automationPath is null ? store.Load()
+                    : Files.Read(automationPath) is { } bytes ? AutomationStore.Decode(bytes) : new();
+                return Prepare(file, prefs.Snapshot());
+            }
+            catch (DecodeException)
+            {
+                throw new Failure($"{automationPath} is unreadable; nothing was changed (fix the file or move it aside)");
+            }
+        }
         try
         {
             var result = prefs.Locked(() =>
@@ -325,8 +367,8 @@ internal static partial class AutomationCLI
                     {
                         throw new Failure($"{automationPath} is unreadable; nothing was changed (fix the file or move it aside)");
                     }
-                    changes = Prepare(file);
-                    if (!dryRun && file != changes.State.File)
+                    changes = Prepare(file, prefs);
+                    if (file != changes.State.File)
                     {
                         Files.Write(automationPath, AutomationStore.Encode(changes.State.File));
                         automationSaved = true;
@@ -336,8 +378,8 @@ internal static partial class AutomationCLI
                 {
                     changes = store.Mutate(file =>
                     {
-                        var change = Prepare(file);
-                        if (!dryRun && file != change.State.File)
+                        var change = Prepare(file, prefs);
+                        if (file != change.State.File)
                         {
                             beforeFile = file with { };
                             savedFile = change.State.File;
@@ -347,21 +389,28 @@ internal static partial class AutomationCLI
                     });
                     automationSaved = savedFile is not null;
                 }
-                else changes = Prepare(new());
-                if (!dryRun)
-                {
-                    changes.State.Save(prefs);
-                    if (changes.Queued is { } on)
-                        request = new StateRequest(StateRequest.Actions.OpenAtLogin, on ? "on" : "off", context.Now, By: context.By)
-                            .Enqueue(StateRequest.DirectoryOf(context.Env));
-                }
+                else changes = Prepare(new(), prefs);
+                changes.State.Save(prefs);
+                if (changes.Login is not null || changes.Kit.Count > 0)
+                    requestLock = StateRequest.TryLockSettings(queue, Prefs.LockWait)
+                        ?? throw new TimeoutException("the settings request queue is held by another program");
+                if (changes.Login is { } on)
+                    requests.Add(new StateRequest(StateRequest.Actions.OpenAtLogin, on ? "on" : "off", context.Now, By: context.By).Enqueue(queue));
+                if (changes.Kit.Count > 0)
+                    requests.Add(new StateRequest(StateRequest.Actions.KitSettings, "", context.Now, By: context.By, Switches: changes.Kit).Enqueue(queue));
                 return changes;
             });
-            if (request is not null || automationSaved) prefs.Changed = true;
+            if (requests.Count > 0 || automationSaved) prefs.Changed = true;
             return result;
         }
         catch
         {
+            var withdrew = true;
+            foreach (var request in requests)
+            {
+                try { withdrew &= Files.Delete(request); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { withdrew = false; }
+            }
             if (automationSaved && automationPath is not null)
             {
                 if (beforeBytes is not null) Files.Write(automationPath, beforeBytes);
@@ -375,15 +424,14 @@ internal static partial class AutomationCLI
                     CopySettings(beforeFile!, file);
                 });
             }
-            if (request is not null && !Files.Delete(request))
-                throw new Failure("could not withdraw the Open at Login request after a settings save failed");
+            if (!withdrew) throw new Failure("could not withdraw a request after a settings save failed");
             throw;
         }
-        finally { automationLock?.Dispose(); }
+        finally { requestLock?.Dispose(); automationLock?.Dispose(); }
 
-        Changes Prepare(AutomationFile file)
+        Changes Prepare(AutomationFile file, Prefs snapshot)
         {
-            var before = new ConfigState(prefs, file);
+            var before = ReadState(snapshot, file, context.Env);
             var state = before.Copy();
             var used = file.Targets.Select(x => x.Launcher).ToHashSet();
             var ctx = context with { Installed = launcher => used.Contains(launcher) || context.Installed(launcher) };
@@ -392,18 +440,8 @@ internal static partial class AutomationCLI
             state.File.MirrorTargets();
             var login = state.Switches.Find(DefaultsKey.OpenAtLogin);
             var queued = login != before.Switches.Find(DefaultsKey.OpenAtLogin) ? login : null;
-            if (!dryRun && queued is { } on)
-            {
-                var folder = StateRequest.DirectoryOf(ctx.Env);
-                var target = on ? "on" : "off";
-                if (StateRequest.Pending(folder).LastOrDefault(x => x.Request.Action == StateRequest.Actions.OpenAtLogin).Request?.Target == target)
-                {
-                    // Until the app reports the answer, the queued request still counts as this change.
-                    before.Switches = before.Switches.SetItem(DefaultsKey.OpenAtLogin, on);
-                    queued = null;
-                }
-            }
-            return new(SettingsFile.Changes(before, state), state, queued);
+            var kit = state.Switches.Where(x => KitSettings.Keys.Contains(x.Key) && before.Switches.Find(x.Key) != x.Value).ToValueMap();
+            return new(SettingsFile.Changes(before, state), state, queued, kit);
         }
 
         static void CopySettings(AutomationFile from, AutomationFile to)

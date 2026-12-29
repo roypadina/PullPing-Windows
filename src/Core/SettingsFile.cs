@@ -9,8 +9,12 @@ internal sealed partial record Setting
     /// <summary>Writing an equal value would change provenance.</summary>
     internal void Put(JsonNode? value, ConfigState state, SettingContext context)
     {
+        if (state.Unavailable.Contains(Key)) throw new AutomationCLI.Failure($"{Key}: {UnavailableMessage(Key)}");
         if (!Type.Same(Read(state), value)) Write(state, value, context);
     }
+
+    internal static string UnavailableMessage(string key) => key == KitSettings.Usage
+        ? "This build has no usage data." : "This build has no updater.";
 
     internal void Reset(ConfigState state, SettingContext context) => Put(DefaultValue, state, context);
 }
@@ -41,8 +45,8 @@ internal sealed partial class ConfigState
     {
         if (!JsonMerge.Same(App, prefs.Settings.ToJson())) prefs.Set(DefaultsKey.Settings, AppSettings.FromJson(App).ToJson());
         if (Accounts != prefs.Accounts) prefs.Set(DefaultsKey.Accounts, Json.Array(Accounts.Select(x => x.ToJson())));
-        foreach (var (key, on) in Switches)
-            if (key != DefaultsKey.OpenAtLogin && on != prefs.Flag(key)) prefs.Set(key, on);
+        if (Switches.Find(DefaultsKey.ShowMenuBarIcon) is { } on && on != prefs.Flag(DefaultsKey.ShowMenuBarIcon))
+            prefs.Set(DefaultsKey.ShowMenuBarIcon, on);
     }
 }
 
@@ -80,7 +84,9 @@ internal sealed class SettingsFile
                 if (Json.AsText(value) is { Length: > 0 })
                     leftOut.Add("ntfyTopic: on a public ntfy server the topic is the password. Set it yourself: pullping settings set ntfyTopic <topic>");
             }
-            else if (setting.Key != Setting.OpenAtLogin || value is not null)
+            else if (setting.Key == KitSettings.Usage)
+                leftOut.Add($"{setting.Key}: the user's choice");
+            else if (value is not null || !(setting.Key == Setting.OpenAtLogin || KitSettings.Keys.Contains(setting.Key)))
                 settings[setting.Key] = value;
         }
 
@@ -168,10 +174,8 @@ internal sealed class SettingsFile
             Tick("updateKinds", kinds => !kinds.Contains(EventKind.PullOpened.Raw()));
             Tick("handler.kinds", kinds => kinds.SetEquals(Automation.HandlerKinds3.Select(x => x.Raw())));
         }
-        var problems = settings.Keys.Where(x => !Setting.ByKey.ContainsKey(x) && !Setting.MacOnly.Contains(x)).Order(StringComparer.Ordinal).Select(AutomationCLI.UnknownSetting).ToList();
+        var problems = settings.Keys.Where(x => !Setting.ByKey.ContainsKey(x)).Order(StringComparer.Ordinal).Select(AutomationCLI.UnknownSetting).ToList();
         var notes = new List<string>();
-        var macOnly = Setting.MacOnly.RemoveAll(x => !settings.ContainsKey(x));
-        if (macOnly.Count > 0) notes.Add($"{string.Join(", ", macOnly)}: left out; only the Mac app has this");
         foreach (var setting in Setting.All)
         {
             if (!settings.TryGetValue(setting.Key, out var value)) continue;
@@ -247,6 +251,16 @@ internal sealed class SettingsFile
 
     private static void ApplySetting(Setting setting, JsonNode? value, ConfigState state, SettingContext context, List<string> notes)
     {
+        if (setting.Key == KitSettings.Usage)
+        {
+            notes.Add($"{setting.Key}: left out; change it only when the user asks");
+            return;
+        }
+        if (state.Unavailable.Contains(setting.Key))
+        {
+            notes.Add($"{setting.Key}: left out. {Setting.UnavailableMessage(setting.Key)}");
+            return;
+        }
         var old = setting.Read(state);
         if (setting.Key == "ntfyTopic")
         {
@@ -525,7 +539,7 @@ internal sealed class SettingsFile
         foreach (var setting in Setting.All)
             if (!setting.Type.Same(setting.Read(old), setting.Read(@new)))
                 lines.Add($"{setting.Key}: {AutomationCLI.ShortText(AutomationCLI.Shown(setting, old))} → {AutomationCLI.ShortText(AutomationCLI.Shown(setting, @new))}"
-                    + (setting.Key == Setting.OpenAtLogin ? " (PullPing does it at once, or at its next launch)" : ""));
+                    + (setting.Key == Setting.OpenAtLogin || KitSettings.Keys.Contains(setting.Key) ? " (PullPing does it at once, or at its next launch)" : ""));
         foreach (var a in old.File.Automations.Where(a => !@new.File.Automations.Any(x => x.Id == a.Id)))
             lines.Add($"{Title(a)}: removed");
         foreach (var a in @new.File.Automations)

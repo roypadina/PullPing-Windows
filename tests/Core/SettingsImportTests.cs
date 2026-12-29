@@ -220,15 +220,55 @@ public sealed class SettingsImportTests : SettingsCase
     }
 
     [Fact]
-    public void TestAFileFromTheMacComesInWithoutTheMacsOwnSettings()
+    public void TestAFileFromTheMacTakesBothUpdateChoicesAndSkipsUsageConsent()
     {
-        var result = Load("""
-            "settings":{"ignoreBots":true,"app.usageData":true,"app.updateChecks":false}
-            """);
+        Assert.Equal(0, Run("set", KitSettings.Usage, "false").Status);
+        const string body = """
+            "settings":{"ignoreBots":true,"app.usageData":true,"app.updateChecks":false,"app.updateInstall":true}
+            """;
+        var before = StateRequest.Pending(Dir["requests"]);
+        Prefs = Prefs.File(Dir["prefs", "settings.json"]);
+        var preview = Load(body, "--dry-run");
+        Assert.Contains("Dry run: nothing changed.", preview.Output);
+        Assert.Equal(before, StateRequest.Pending(Dir["requests"]));
+        Assert.False(Dir.Has("prefs", "settings.lock"));
+        Assert.False(Dir.Has("automations.lock"));
+
+        var result = Load(body);
         Assert.Equal(0, result.Status);
-        Assert.Contains("app.usageData, app.updateChecks: left out; only the Mac app has this", result.Error);
+        Assert.Contains("app.usageData: left out", result.Error);
         Assert.True(Saved.IgnoreBots);
-        Assert.Equal(1, Run("get", "app.usageData").Status);
+        Assert.Equal("false", Run("get", KitSettings.Usage).Output);
+        var switches = Assert.Single(StateRequest.Pending(Dir["requests"]).Skip(before.Count)).Request.Switches!;
+        Assert.False(switches[KitSettings.Checks]);
+        Assert.True(switches[KitSettings.Install]);
+        Assert.Equal("no changes", Load(body).Output);
+    }
+
+    [Fact]
+    public void KitBatchIsWithdrawnWhenPreferencesCannotBeSaved()
+    {
+        Prefs = Prefs.File(Dir.Write("{", "prefs", "settings.json"));
+        // The save tries to move the unreadable settings aside after it has queued the switches.
+        Dir.Folder("prefs", "settings.broken.json");
+        var result = Load("""
+            "settings":{"ignoreBots":true,"app.updateChecks":false,"app.updateInstall":true,"handler.enabled":true}
+            """);
+        Assert.Equal(1, result.Status);
+        Assert.Empty(StateRequest.Pending(Dir["requests"]));
+        Assert.False(Dir.Has("automations.json"));
+    }
+
+    [Fact]
+    public void KitBatchLeavesOtherSettingsAloneWhenQueueCannotBeWritten()
+    {
+        Dir.Write("unavailable queue", "requests");
+        var result = Load("""
+            "settings":{"ignoreBots":true,"app.updateChecks":false,"app.updateInstall":true,"handler.enabled":true}
+            """);
+        Assert.Equal(1, result.Status);
+        Assert.False(Saved.IgnoreBots);
+        Assert.False(Dir.Has("automations.json"));
     }
 
     [Theory]

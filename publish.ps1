@@ -47,7 +47,7 @@ try {
 
     # Every hook starts the CLI anew, and listeners can run for days.
     $bin = Join-Path $plugin 'bin'
-    dotnet publish src/Cli/Cli.csproj @build -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishTrimmed=true -p:PublishReadyToRun=true -o $bin
+    dotnet publish src/Cli/Cli.csproj @build @Properties -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishTrimmed=true -p:PublishReadyToRun=true -o $bin
     if ($LASTEXITCODE -ne 0) { throw 'CLI publish failed.' }
     $cli = @(Get-ChildItem -LiteralPath $bin -Force)
     if ($cli.Count -ne 1 -or $cli[0].PSIsContainer -or $cli[0].Name -cne 'pullping.exe') {
