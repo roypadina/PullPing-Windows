@@ -21,11 +21,13 @@ internal static class OpenWithSheet
     internal static FrameworkElement Make(Store store, LaunchTarget target, Action close)
     {
         var isNew = !store.AutomationFile.Targets.Any(x => x.Id == target.Id);
+        var problem = PD.Text(AutomationsText.TargetNotSaved, PDFont.Body, PDColor.RoleInk(PDRole.Fix), wrap: true).ShowWhen(false);
         var save = new PDButton(isNew ? "Add" : "Save", () =>
         {
             if (!AutomationsText.IsValid(target)) return;
-            store.MutateAutomationFile(file => AutomationsText.SaveTarget(target, file));
-            close();
+            if (AutomationsText.SaveTarget(store, target)) { close(); return; }
+            problem.ShowWhen(true);
+            store.Windows.Announce(AutomationsText.TargetNotSaved);
         }, isNew ? "Add it to Open With (Enter)" : "Save this app (Enter)", PDButtonKind.Filled).Default();
 
         var name = new PDField("Name", target.Name, value => target = target with { Name = value }, target.Launcher.Title, width: 230);
@@ -44,7 +46,7 @@ internal static class OpenWithSheet
         });
         group = new PDGroup("", AutomationsText.TargetHelp(target), null, name, picker, custom);
         Update();
-        var sheet = new PDSetupSheet(isNew ? "Add to Open With" : "Edit Open With", "", group,
+        var sheet = new PDSetupSheet(isNew ? "Add to Open With" : "Edit Open With", "", PD.V(8, group, problem),
             [new PDButton("Cancel", close, "Close without changes (Esc)").Cancel(), save]);
         name.Loaded += (_, _) => SettingsRows.FocusWhenLoaded(name.Box);
         return sheet;

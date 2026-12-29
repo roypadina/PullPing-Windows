@@ -91,4 +91,37 @@ public sealed class StoreConfigTests
         Assert.Equal(["PR_90"], sections[^1].Prs.Select(x => x.Id));
         Assert.DoesNotContain(store.PrsIn(Scope.All, Filter.NeedsMe), x => x.Id == "PR_90");
     }
+
+    /// <summary>Settings, Open With, Add: what loading would drop must not vanish without a word.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void EveryAddedTargetIsThereAfterLoading(int times)
+    {
+        foreach (var launcher in RawValue.All<Launcher>())
+        {
+            using var folder = new TestFolder();
+            var files = StoreFiles.In(folder.Path);
+            Store Open() => new(new StateStore(null), [Fixtures.Personal], new(), files, new() { Notifications = new FakePanels(), Windows = new FakeWindows() });
+            var store = Open();
+            var before = store.AutomationFile.Targets.Count;
+            for (var n = 0; n < times; n++)
+                Assert.True(AutomationsText.SaveTarget(store, store.AutomationFile.NewTarget(launcher, "wt.exe {script}")), $"{launcher}");
+            var loaded = Open().AutomationFile.Targets;
+            Assert.Equal(before + times, loaded.Count);
+            Assert.Equal(times, loaded.Skip(before).Count(x => x.Launcher == launcher));
+            Assert.True(AutomationsText.SaveTarget(store, loaded[^1] with { Name = "Mine" }));  // Edit
+            Assert.Equal("Mine", Open().AutomationFile.Targets[^1].Name);
+        }
+    }
+
+    [Fact]
+    public void AFullOpenWithListSaysSo()
+    {
+        using var folder = new TestFolder();
+        var store = new Store(new StateStore(null), [Fixtures.Personal], new(), StoreFiles.In(folder.Path), new() { Notifications = new FakePanels(), Windows = new FakeWindows() });
+        while (store.AutomationFile.Targets.Count < LaunchTarget.MaxCount) Assert.True(AutomationsText.SaveTarget(store, store.AutomationFile.NewTarget(Launcher.WindowsTerminal)));
+        Assert.False(AutomationsText.SaveTarget(store, store.AutomationFile.NewTarget(Launcher.WindowsTerminal)));
+        Assert.Equal(LaunchTarget.MaxCount, store.AutomationFile.Targets.Count);
+    }
 }

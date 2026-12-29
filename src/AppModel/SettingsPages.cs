@@ -297,14 +297,24 @@ internal static class AutomationsText
         ? "The launch line for any other terminal. Placeholders, each one argument of its own: {script} {cwd} {title} {prompt_file} {agent_command}." : "Opens a new window for every run.";
     internal const string CustomHint = "wt.exe {script}";
     internal static bool IsValid(LaunchTarget target) => target.Launcher != Launcher.Custom || !Text.IsBlank(target.CustomCommand);
-    /// <summary>The sheet's Save, on the stored value; a new one gets an id from its app.</summary>
-    internal static void SaveTarget(LaunchTarget target, AutomationFile file)
+    internal static readonly string TargetNotSaved = $"Not saved. Open With holds at most {LaunchTarget.MaxCount}; if it has fewer, please report this as a bug.";
+    /// <summary>The sheet's Save. False: it is not in the list that was read back, so the sheet stays open and says so.</summary>
+    internal static bool SaveTarget(Store store, LaunchTarget target)
+    {
+        var id = "";
+        store.MutateAutomationFile(file => id = SaveTarget(target, file));
+        return store.AutomationFile.Targets.Any(x => x.Id == id);
+    }
+    /// <summary>On the stored value; a new one gets an id from its app. The id; "" = the list is full.</summary>
+    private static string SaveTarget(LaunchTarget target, AutomationFile file)
     {
         var name = PromptTemplate.Clean(target.Name, 40);
         target = target with { Name = name.Length == 0 ? target.Launcher.Title : name, CustomCommand = target.Launcher == Launcher.Custom ? target.CustomCommand : "", Source = "ui", By = "" };
         var i = file.Targets.FindIndex(x => x.Id == target.Id);
         if (i >= 0) file.Targets = file.Targets.SetItem(i, target);
-        else if (file.Targets.Count < LaunchTarget.MaxCount) file.Targets = file.Targets.Add(target with { Id = file.NewTargetID(target.Launcher.Raw()) });
+        else if (file.Targets.Count >= LaunchTarget.MaxCount) return "";
+        else file.Targets = file.Targets.Add(target = target with { Id = file.NewTargetID(target.Launcher) });
+        return target.Id;
     }
     /// <summary>Drag, Move Up and Move Down.</summary>
     internal static void MoveTarget(AutomationFile file, int from, int to)

@@ -909,12 +909,13 @@ internal sealed partial record AutomationFile
     internal LaunchTarget NewTarget(Launcher launcher, string customCommand = "")
     {
         var n = Targets.Count(x => x.Launcher == launcher) + 1;
-        return new(NewTargetID(launcher.Raw().ToLowerInvariant()), launcher.Title + (n > 1 ? $" {n}" : ""), launcher, launcher == Launcher.Custom ? customCommand : "");
+        return new(NewTargetID(launcher), launcher.Title + (n > 1 ? $" {n}" : ""), launcher, launcher == Launcher.Custom ? customCommand : "");
     }
 
-    /// <summary>An unused id from `name` (a launcher's word): "console", "console-2", …</summary>
-    internal string NewTargetID(string name)
+    /// <summary>An unused id from the launcher's word: "console", "console-2", "windowsterminal". Lower case: loading drops any other.</summary>
+    internal string NewTargetID(Launcher launcher)
     {
+        var name = launcher.Raw().ToLowerInvariant();
         var id = name;
         for (var n = 2; Targets.Any(x => x.Id == id); n++) id = $"{name}-{n}";
         return id;
