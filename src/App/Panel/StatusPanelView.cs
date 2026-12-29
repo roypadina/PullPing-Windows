@@ -28,6 +28,7 @@ internal sealed class StatusPanelView : Border
     private RowContent? first;
     private (RowContent Item, bool Filled)? firstLook;
     private readonly double initialOffset;
+    private readonly FrameworkElement empty;
 
     internal StatusPanelView(Store store, Action? close = null, IReadOnlyList<string>? initiallyOpen = null, double offset = 0)
     {
@@ -57,8 +58,9 @@ internal sealed class StatusPanelView : Border
             UpdateList(snapshot);
             return new Border();
         }) { Visibility = Visibility.Collapsed };
+        empty = new Live<EmptySnapshot>(store, () => new(PanelList.Empty(store)), snapshot => Empty(snapshot.State));
         var controls = V(0, PanelBar.Banners(store, this.close), PanelBar.Filters(store, ChooseFilter),
-            PanelBar.Repository(store), PanelBar.News(store), new Live<EmptySnapshot>(store, () => new(PanelList.Empty(store)), snapshot => Empty(snapshot.State)))
+            PanelBar.Repository(store), PanelBar.News(store), empty)
             .Margin(12, 7, 12, 0);
         var body = new PanelBody(controls, list);
         KeyboardNavigation.SetTabNavigation(body, KeyboardNavigationMode.Local);
@@ -82,9 +84,15 @@ internal sealed class StatusPanelView : Border
         _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
             if (!IsLoaded) return;
-            if (Window.GetWindow(this) is { IsActive: true }) list.Focus();
+            if (Window.GetWindow(this) is { IsActive: true }) FocusFirst();
             if (initialOffset > 0) list.Scroller?.ScrollToVerticalOffset(initialOffset);
         });
+    }
+
+    /// <summary>The keys go to the list, or to the one button there is instead of it ("Add Account…").</summary>
+    internal void FocusFirst()
+    {
+        if (LiveFocus.Descendants(empty).OfType<PDButton>().FirstOrDefault()?.Focus() != true) list.Focus();
     }
 
     private Live<HeaderSnapshot> Header(bool compact)

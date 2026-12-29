@@ -126,7 +126,7 @@ internal sealed class CardList<T> : ListBox, IScrollHeaderBody
             (id, itemName, build, activate, selected, opened, folded, menu, equality ?? EqualityComparer<T>.Default);
         this.Named(name);
         SetResourceReference(StyleProperty, "PD.List");
-        SetResourceReference(FocusVisualStyleProperty, "PD.Focus");
+        FocusVisualStyle = null;  // a frame around nothing; it comes with the first row
         Template = ListTemplate();
         SelectionMode = SelectionMode.Extended;
         KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.Once);
@@ -275,6 +275,8 @@ internal sealed class CardList<T> : ListBox, IScrollHeaderBody
                 }
             }
             finally { _setting = false; }
+            if (next.Count > 1) SetResourceReference(FocusVisualStyleProperty, "PD.Focus");
+            else FocusVisualStyle = null;
             _visible = next.Where(entry => entry.Id is not null).Select(entry => entry.Id!).ToArray();
             _selection.Keep(_visible);
         }
