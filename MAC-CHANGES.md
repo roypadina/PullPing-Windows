@@ -12,3 +12,4 @@ pin `external/PullPing` has passed one. States: `to do`, `done` and the commit h
 | A team's review request is told once with two accounts | `c021964` | 2026-12-29 | done `78f7b67` |
 | Two accounts: a direct request is always told, and an item leaves an account that is off | `70a65a0` | 2026-12-29 | done `091d2b2` |
 | Version numbers and release texts of 0.19.0 | `6a0b6ae` | 2026-12-29 | not for Windows: only the Mac app's version, texts and pictures |
+| A typed report (bug or feature request) is back after a quit, an update or a crash | `7e60a57` | 2026-12-29 | no answer yet |
