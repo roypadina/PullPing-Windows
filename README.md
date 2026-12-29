@@ -134,7 +134,7 @@ controls how its own window opens.
   uses a random ID and includes no repository names, titles, account names,
   tokens or ntfy topics. Turn off **Share anonymous usage data** in
   **Settings → General**, or use **Show the last report** there to see what was
-  sent. Use **Software Update** to change update settings. The build commands
+  sent. Use **Updates** there to change update settings. The build commands
   above leave updates and usage reporting off.
 
 ## Source and history
