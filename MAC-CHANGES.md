@@ -6,7 +6,7 @@ pin `external/PullPing` has passed one. States: `to do`, `done` and the commit h
 
 | What | Mac | Date | State |
 |---|---|---|---|
-| Anonymous usage data switch in Welcome | – | 2026-12-30 | done |
+| Anonymous usage data switch in Welcome | – | 2026-12-30 | done `937954a` |
 | Launchers for Mac terminal apps, such as iTerm | – | 2026-12-28 | not for Windows: these programs exist only on the Mac |
 | Open an agent in the background in Windows Terminal, which always shows its window | – | 2026-12-28 | not for Windows: Windows Terminal cannot start without its window |
 | News that is over is not new, and the panel says where the rest is | `d880742` | 2026-12-28 | done `d72b490` |
