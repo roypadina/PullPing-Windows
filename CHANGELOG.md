@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.19.0] - 2026-12-30
+## [0.19.1] - 2026-12-30
 
 The first public version, a beta. PullPing follows the GitHub pull requests, issues and discussions that you are part of, over all your accounts, and tells you when one needs you.
 
