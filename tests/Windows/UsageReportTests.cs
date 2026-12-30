@@ -3,13 +3,65 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
 using PadinaKit;
+using PadinaDesign;
 using PullPing.App;
 
 namespace PullPing.Tests;
 
 public sealed class UsageReportTests
 {
+    [Fact]
+    public Task WelcomeHoldsADueReportUntilHiddenAndKeepsTheOptOut() => WpfHost.Run(async () =>
+    {
+        using var folder = new TestFolder();
+        using var relay = new TcpListener(IPAddress.Loopback, 0);
+        relay.Start();
+        var app = new KitApp
+        {
+            Name = "PullPing", Slug = KitParts.Slug, Repo = new(KitParts.Repository), Version = "0.18.0", DataFolder = folder.Path,
+            FeedbackEndpoint = new($"http://127.0.0.1:{((IPEndPoint)relay.LocalEndpoint).Port}"),
+        };
+        var kept = KitStore.For(app);
+        using var updater = new Updater(app, kept, new(() => null, _ => Task.CompletedTask, () => { }, action => action(), () => TimeSpan.Zero));
+        var store = new Store(new StateStore(null), [], new(), prefs: Prefs.Memory());
+        var usage = KitParts.CreateUsage(app, kept, updater, store, preview: false);
+        var now = DateTimeOffset.UtcNow;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        usage.Start(now.AddDays(-2));
+        Assert.True(usage.AwaitingWelcome);
+        Assert.False(await usage.SendIfDueAsync(now, null, timeout.Token));
+        Assert.False(relay.Pending());
+
+        store.Prefs!.Set(DefaultsKey.DidShowWelcome, true);
+        var window = new WelcomeWindow(store, usage);
+        window.Show();
+        try
+        {
+            Assert.True(usage.AwaitingWelcome);
+            var toggle = Assert.Single(Elements(window).OfType<PDToggle>(), row =>
+                Elements(row).OfType<TextBlock>().Any(text => text.Text == "Share anonymous usage data"));
+            var box = Assert.Single(Elements(toggle).OfType<CheckBox>());
+            Assert.True(box.IsChecked);
+            box.IsChecked = false;
+            Assert.False(usage.Enabled);
+            window.Close();
+            Assert.False(window.IsVisible);
+            Assert.False(usage.AwaitingWelcome);
+            Assert.True(store.Prefs.Flag(DefaultsKey.DidShowWelcome));
+            var next = KitParts.CreateUsage(app, KitStore.For(app), updater, store, preview: false);
+            Assert.False(next.AwaitingWelcome);
+            Assert.False(next.Enabled);
+        }
+        finally { window.Hide(); }
+
+        static IEnumerable<DependencyObject> Elements(DependencyObject root) =>
+            LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>().SelectMany(Elements).Prepend(root);
+    });
+
     [Fact]
     public async Task KitSendsWindowsReportWithoutUserText()
     {

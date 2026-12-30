@@ -265,7 +265,7 @@ internal sealed class AppHost(Application app, string first) : IWindows
         panel?.ClosePanel();
         if (welcome is null)
         {
-            welcome = new WelcomeWindow(store!);
+            welcome = new WelcomeWindow(store!, kit!.Usage);
             welcome.AddAppKeys(store!);
             welcome.Closed += (_, _) => welcome = null;
         }

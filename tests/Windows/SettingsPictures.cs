@@ -134,7 +134,7 @@ public sealed class SettingsPictures
             store.SetTracked(state => state.IgnoredIDs = ["ignored"]);
             WpfHost.Save("general-startup-blocked", () => GeneralPage.Make(store, null, blocked: true), 732, 800);
 
-            WpfHost.Save("welcome-first-start", () => WelcomeWindow.Make(store), 440, 0);
+            WpfHost.Save("welcome-first-start", () => WelcomeWindow.Make(store, Kit.Usage), 440, 0);
             WpfHost.Save("about-default", () => AboutWindow.Make(store, Kit.Updater), 380, 0);
         });
     }
@@ -146,7 +146,7 @@ public sealed class SettingsPictures
     {
         var app = KitApp.From(typeof(KitParts).Assembly, "PullPing", KitParts.Slug, KitParts.Repository, Path.Combine(Path.GetTempPath(), "pullping-no-kit")) with
         {
-            UpdateFeed = new("http://127.0.0.1:1/appcast.xml"), UpdateKey = Convert.ToBase64String(new byte[32]), FeedbackEndpoint = new("http://127.0.0.1:1"),
+            UpdateFeed = new("http://127.0.0.1:1/appcast.xml"), UpdateKey = Convert.ToBase64String(new byte[32]), FeedbackEndpoint = new("https://relay.invalid/"),
         };
         var kept = new KitStore(null);
         var updater = new Updater(app, kept, new(() => null, _ => Task.CompletedTask, () => { }, act => act(), () => TimeSpan.Zero));

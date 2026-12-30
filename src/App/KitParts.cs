@@ -43,7 +43,7 @@ internal sealed class KitParts : IDisposable
         // Quit stops the store, which saves everything: until then nothing has to be finished.
         Updater = new(App, kept, UpdateWindow.Host(app, () => host.BusyWith ?? Cards?.Report.BusyWith, _ => Task.CompletedTask, host.Quit));
         updateWindow = new(Updater);
-        Usage = new(App, kept, Build, () => Updater.ForUsageData, KitApps.UninstallKeys, appSettings: () => UsageFacts.Settings(store));
+        Usage = CreateUsage(App, kept, Updater, store, preview);
         Guide = new(App, kept, new(GuidePages.Tour, GuidePages.News, () => host.IsBusyForGuide));
         Guide.OpenedByUser += news => Usage.Count(news ? UsageCounter.WhatsNewOpened : UsageCounter.GuideOpened);
         Cards = new(App, kept, Usage, new(AboutText.KoFi.Text), Build, () => UsageFacts.Diagnostics(store), supporterNote: SupporterNote);
@@ -58,6 +58,12 @@ internal sealed class KitParts : IDisposable
         calm.Tick += (_, _) => TryCard();
         quarter.Tick += (_, _) => SendUsage();
     }
+
+    internal static UsageData CreateUsage(KitApp app, KitStore kept, Updater updater, Store store, bool preview) =>
+        new(app, kept, Build, () => updater.ForUsageData, KitApps.UninstallKeys, appSettings: () => UsageFacts.Settings(store))
+        {
+            AwaitingWelcome = !preview && store.Prefs?.Flag(DefaultsKey.DidShowWelcome) is not true
+        };
 
     internal KitApp App { get; }
     internal Updater Updater { get; }
