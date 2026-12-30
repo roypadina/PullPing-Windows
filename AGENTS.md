@@ -14,7 +14,10 @@ tests/Windows/bin/Debug/net10.0-windows10.0.19041.0/PullPing.Windows.Tests.exe
 
 The Agents workflow runs `tests/Agents/agents.ps1` on Windows with PowerShell 7.
 It tests commands in four shells and installs the bundled plugin in a temporary
-Claude Code profile.
+Claude Code profile. It refuses to run outside Windows, outside CI and without its
+own made-up home; `-OutsideCi` is for a test PC, never for your own. Never run a
+copy or a part of it elsewhere: by name it finds the real app.
+`tests/Agents/refusal.ps1` checks the refusal and is safe on every system.
 
 Keep the app generic. Use settings for personal setups and keep personal paths,
 account names and project folders out of code, defaults and docs.

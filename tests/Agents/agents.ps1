@@ -1,8 +1,23 @@
 #Requires -Version 7.2
+param([switch]$OutsideCi)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 
+# Everything this check starts goes through here first, also when someone runs only a copy of its functions.
+# Such a copy once ran on a Mac, found the real app's `pullping` on PATH and wrote test data into it.
+function Assert-TestHome {
+    if (-not $IsWindows) { throw 'REFUSED: this check runs only on Windows.' }
+    if ($env:CI -ne 'true' -and -not $OutsideCi) { throw 'REFUSED: this check runs in CI. On a test PC, never your own, add -OutsideCi.' }
+    foreach ($name in 'PULLPING_HOME', 'PULLPING_LIVE_DIR') {
+        $folder = [Environment]::GetEnvironmentVariable($name)
+        if (-not $scratch -or -not $folder -or -not $folder.StartsWith($scratch + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+            throw "REFUSED: $name must be a made-up folder of this check, not '$folder'."
+        }
+    }
+}
+
 function Start-Native($program, [string[]]$arguments, [switch]$keepInput, $workingDirectory = $scratch) {
+    Assert-TestHome
     $info = [Diagnostics.ProcessStartInfo]::new($program)
     $info.UseShellExecute = $false
     $info.WorkingDirectory = $workingDirectory
@@ -277,6 +292,7 @@ $bundled = Join-Path $programFolder 'claude-marketplace/plugin'
 $cli = Join-Path $bundled 'bin/pullping.exe'
 $env:PULLPING_HOME = Join-Path $scratch 'app home'
 $env:PULLPING_LIVE_DIR = Join-Path $env:PULLPING_HOME 'live'
+Assert-TestHome
 $env:CLAUDE_CONFIG_DIR = Join-Path $scratch 'claude config'
 $env:CODEX_HOME = Join-Path $scratch 'codex config'
 $env:DISABLE_AUTOUPDATER = '1'
