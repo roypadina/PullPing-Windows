@@ -7,23 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-30
+
+The first public version, a beta. PullPing follows the GitHub pull requests, issues and discussions that you are part of, over all your accounts, and tells you when one needs you.
+
 ### Added
 
-- Install PullPing for your Windows account with `PullPing-Setup.exe`. PullPing checks for updates and can return to the previous version if an update fails to start.
-- Open the PullPing Guide from Settings and report a bug from About without a GitHub account. A report you typed and did not send is back after a quit, an update or a crash.
-- Choose whether to share anonymous usage data in Settings.
-- Choose whether to share anonymous usage data in Welcome.
-- Read or change usage data and automatic update settings with `pullping settings`. A running app applies them at once and a closed app applies them when it starts.
-- Click **N new** to see new items from every list and mark them as read. New items come first in Closed and Watching.
-- First version of PullPing for Windows, a tray app for GitHub activity, reminders and agent automations.
-
-### Changed
-
-- Old requests and updates on closed pull requests and activity you have already answered now count as read.
-
-### Fixed
-
-- PullPing follows the link that opened it on its first start.
-- The filter and account menus say where there are new items.
-- A team's review request is told once when only one of your two accounts is in the team.
-- With two accounts, a review asked of one by name is told even when the other one's team was asked first, and the items of an account you switch off move to the other one.
+- A panel by the clock and a full window with review requests, changes asked for on your pull requests, failing checks and other activity. **N new** shows what is new in every list.
+- Several GitHub accounts, with a sign-in that can only read. Repositories and discussions to watch.
+- Pop-ups on the PC and, if you set it up, notifications on your phone through ntfy. Mute, snooze and reminders.
+- Automations that start your own coding agent for an event, and the command `pullping` with a plugin for Claude Code.
+- A Welcome, a guide, bug reports without a GitHub account, and anonymous usage data that you can look at and turn off, from the Welcome on.
+- A setup for one user without administrator rights, and signed updates. A new version that does not start is replaced by the one before.
