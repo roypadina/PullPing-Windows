@@ -337,7 +337,7 @@ internal sealed class AppHost(Application app, string first) : IWindows
     public string? ChooseFolder()
     {
         var dialog = new OpenFolderDialog { Title = "Choose a folder" };
-        return (Front is { } owner ? dialog.ShowDialog(owner) : dialog.ShowDialog()) == true ? dialog.FolderName : null;
+        return FileWindow.Show(dialog, Front) ? dialog.FolderName : null;
     }
 
     // MARK: Windows itself

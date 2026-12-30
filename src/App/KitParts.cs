@@ -39,6 +39,7 @@ internal sealed class KitParts : IDisposable
         (this.host, this.store) = (host, store);
         App = Made();
         kept = preview ? new KitStore(null) : KitStore.For(App);
+        if (!preview) FileWindow.Start(kept);
         // Quit stops the store, which saves everything: until then nothing has to be finished.
         Updater = new(App, kept, UpdateWindow.Host(app, () => host.BusyWith ?? Cards?.Report.BusyWith, _ => Task.CompletedTask, host.Quit));
         updateWindow = new(Updater);
