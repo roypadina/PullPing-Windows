@@ -1,6 +1,10 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
 using PadinaDesign;
+using PadinaKit;
 using PullPing.App;
 
 namespace PullPing.Tests;
@@ -42,6 +46,52 @@ public sealed class WindowRoomTests
             OnEveryScreen("add-account", () => new PDWindow("Add Account", AddAccountSheet.Picture(store, new()), 520, 675, resizes: false));
             OnEveryScreen("prompt", () => new PDWindow("Prompt", PromptSheet.Make(store, Enum.GetValues<Scenario>()[0], null, () => { }), PromptSheet.Width, PromptSheet.Height));
         });
+    }
+
+    [Fact]
+    public async Task WelcomeKeepsTheUsageSwitchAndItsButtonsInView()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        await WpfHost.Run(() =>
+        {
+            var store = Fixtures.SampleStore();
+            var app = KitApp.From(typeof(KitParts).Assembly, "PullPing", KitParts.Slug, KitParts.Repository, Path.Combine(Path.GetTempPath(), "pullping-no-kit")) with
+            {
+                FeedbackEndpoint = new("https://relay.invalid/"),
+            };
+            var usage = new UsageData(app, new KitStore(null), 1, () => new(null, false, false));
+            foreach (var (screen, room) in Screens.Append(("175", new Rect(0, 0, 1097, 569))))
+            {
+                PDScreen.MadeUp = room;
+                var window = new WelcomeWindow(store, usage);
+                try
+                {
+                    window.ShowActivated = false;
+                    window.Show();
+                    for (var i = 0; i < 4; i++) window.UpdateLayout();
+                    var outer = (ScrollViewer)window.Content;
+                    Assert.True(outer.ScrollableHeight <= 0.5, $"{screen}: the whole window scrolls by {outer.ScrollableHeight}");
+                    var parts = Under(window).OfType<FrameworkElement>().Where(part => part is CheckBox or Button &&
+                        AutomationProperties.GetName(part) is "Share anonymous usage data" or WelcomeText.Done).ToList();
+                    Assert.Equal(2, parts.Count);
+                    foreach (var part in parts)
+                    {
+                        var at = part.TransformToAncestor(outer).TransformBounds(new Rect(part.RenderSize));
+                        Assert.True(at.Top >= 0 && at.Bottom <= outer.ActualHeight + 0.5,
+                            $"{screen}: {AutomationProperties.GetName(part)} at {at} in {outer.ActualHeight}");
+                    }
+                }
+                finally
+                {
+                    window.Hide();
+                    PDScreen.MadeUp = null;
+                }
+            }
+        });
+
+        static IEnumerable<DependencyObject> Under(DependencyObject root) =>
+            Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(root)).Select(i => VisualTreeHelper.GetChild(root, i))
+                .SelectMany(Under).Prepend(root);
     }
 
     /// <summary>Opens it on every screen. At 150 % it is drawn too, as large as it came out there.</summary>
